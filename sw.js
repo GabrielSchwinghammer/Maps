@@ -1,5 +1,5 @@
 // Keeps the app itself available with no signal. Map data is cached by app.js.
-const V='shell-1', FILES=['./','index.html','app.css','app.js','config.js','manifest.webmanifest','icon-192.png','icon-512.png','vendor/maplibre-gl.js','vendor/maplibre-gl.css'];
+const V='shell-2', FILES=['./','index.html','app.css','app.js','config.js','manifest.webmanifest','icon-192.png','icon-512.png','vendor/maplibre-gl.js','vendor/maplibre-gl.css'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('shell-')&&n!==V).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{

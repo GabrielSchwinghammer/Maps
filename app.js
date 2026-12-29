@@ -25,7 +25,8 @@ const money = v => +v > 0 ? '$' + Math.round(v).toLocaleString('en-US') : '';
 const day = v => { if (!v) return ''; const d = typeof v === 'number' ? new Date(v) : new Date(clean(v)); return isNaN(d) ? clean(v) : d.toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' }); };
 const miles = (a, b) => { const r = Math.PI / 180, h = Math.sin((b[1] - a[1]) * r / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin((b[0] - a[0]) * r / 2) ** 2; return 7917.5 * Math.asin(Math.sqrt(h)); };
 const trackMiles = segs => segs.reduce((t, s) => t + s.reduce((u, p, i) => i ? u + miles(s[i - 1], p) : 0, 0), 0);
-let statusT; const say = (m, ms = 5000) => { clearTimeout(statusT); $('status').textContent = m; $('status').hidden = !m; if (m && ms) statusT = setTimeout(() => $('status').hidden = true, ms); };
+// hold: keep a location message on screen instead of letting map loading messages replace it.
+let statusT, held = 0; const say = (m, ms = 5000, hold) => { if (!hold && Date.now() < held) return; held = hold ? Date.now() + ms : 0; clearTimeout(statusT); $('status').textContent = m; $('status').hidden = !m; if (m && ms) statusT = setTimeout(() => $('status').hidden = true, ms); };
 
 const tx2 = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z);
 const ty2 = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 2 ** z); };
@@ -182,15 +183,23 @@ function setMode(m) { mode = m; $('bGps').dataset.m = m; if (m !== 'off') awake(
 async function awake() { try { if (!wake || wake.released) wake = await navigator.wakeLock?.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && (mode !== 'off' || rec)) awake(); if (document.hidden && rec) { rec.gap = true; saveTrack(); } });
 function startGps() { if (watch != null) return true; if (!navigator.geolocation || !isSecureContext) { say('Location needs the app’s https:// address to work.', 8000); return false; }
-  watch = navigator.geolocation.watchPosition(onFix, e => { if (e.code === 1) { say('Location is blocked. Allow it for this app in Chrome’s site settings.', 9000); navigator.geolocation.clearWatch(watch); watch = null; setMode('off'); } else say('Looking for GPS…'); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }); return true; }
-function onFix(p) { const c = p.coords, at = [c.longitude, c.latitude]; const first = !fix; fix = { at, acc: c.accuracy, mph: c.speed == null ? null : c.speed * 2.23694, t: p.timestamp };
+  // A quick rough position first, because satellites can take a while (or never answer indoors). Not used while recording.
+  navigator.geolocation.getCurrentPosition(p => { if (!fix && !rec) onFix(p); }, () => {}, { enableHighAccuracy: false, maximumAge: 60000, timeout: 15000 });
+  watch = navigator.geolocation.watchPosition(onFix, gpsError, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }); return true; }
+function gpsError(e) { if (e.code === 1) { say('Location is blocked. Allow it for this app in your browser’s site settings, and check that location is on for this device.', 15000, true); navigator.geolocation.clearWatch(watch); watch = null; setMode('off'); }
+  else if (fix) say('Lost GPS. Looking for it again…');
+  else if (e.code === 2) say('This device isn’t giving a location. Check that location is turned on in its settings.', 15000, true);
+  else say('Still looking for GPS. It works best outdoors with a clear view of the sky.', 15000, true); }
+// Once location has been allowed, show the dot as soon as the app opens. Before that, point to the button.
+navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (watch != null || rec) return; if (p.state === 'granted') { if (startGps()) { mode = 'on'; $('bGps').dataset.m = mode; } } else if (p.state === 'prompt') say('Tap the round target button to show where you are.', 10000, true); }).catch(() => {});
+function onFix(p) { const c = p.coords, at = [c.longitude, c.latitude]; const first = !fix; if (first && held) { held = 0; say(''); } fix = { at, acc: c.accuracy, mph: c.speed == null ? null : c.speed * 2.23694, t: p.timestamp };
   if (!me) { meEl = el('div', { className: 'me' }); me = new maplibregl.Marker({ element: meEl, rotationAlignment: 'map' }).setLngLat(at).addTo(map); } me.setLngLat(at);
   if (c.heading != null && !isNaN(c.heading) && c.speed > 0.7) { meEl.classList.add('h'); me.setRotation(c.heading); } else meEl.classList.remove('h');
   const r = c.accuracy / 111320, ring = [...Array(41)].map((_, i) => [at[0] + r * Math.cos(i * Math.PI / 20) / Math.cos(at[1] * Math.PI / 180), at[1] + r * Math.sin(i * Math.PI / 20)]); map.getSource('acc')?.setData({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } });
   $('speed').hidden = fix.mph == null; if (fix.mph != null) $('speed').firstChild.textContent = Math.round(fix.mph);
   if (mode === 'follow') map.easeTo({ center: at, zoom: first ? Math.max(map.getZoom(), 15) : map.getZoom(), duration: 700 }, { auto: true });
   whereAmI(); addPoint(); }
-$('bGps').onclick = () => { if (!startGps()) return; setMode('follow'); if (fix) map.easeTo({ center: fix.at, zoom: Math.max(map.getZoom(), 15) }); else say('Looking for GPS…'); };
+$('bGps').onclick = () => { held = 0; if (!startGps()) return; setMode('follow'); if (fix) map.easeTo({ center: fix.at, zoom: Math.max(map.getZoom(), 15) }); else say('Looking for GPS…'); };
 map.on('dragstart', () => { if (mode === 'follow') setMode('on'); });
 // Looks up the parcel under the GPS dot itself, so panning the map elsewhere doesn't change it.
 let hereF, hereBusy, hereAgain;
@@ -221,7 +230,7 @@ function recUi() { $('bTrack').classList.toggle('rec', !!rec); $('bTrack').lastC
 function addPoint() { if (!rec || !fix || fix.acc > 60) return; if (rec.gap || !rec.segs.length) { rec.segs.push([]); rec.gap = false; } const s = rec.segs.at(-1), l = s.at(-1); if (l && miles(l, fix.at) < 0.003) return;
   s.push([...fix.at, fix.t]); drawTrack(rec); recUi(); if (Date.now() - recSave > 10000) { recSave = Date.now(); saveTrack(); } }
 async function resumeTrack() { const open_ = (await all('tracks')).find(t => t.live); if (!open_) return; rec = open_; rec.gap = true; drawTrack(rec); recUi(); if (startGps()) setMode('follow'); say('Still recording your track'); }
-$('bTrack').onclick = async () => { if (!rec) { if (!startGps()) return; rec = { id: newId(), t: Date.now(), name: new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), segs: [], live: true }; setMode('follow'); await saveTrack(); recUi(); drawTrack(rec); say('Recording. Keep the app open on screen.', 7000); return; }
+$('bTrack').onclick = async () => { held = 0; if (!rec) { if (!startGps()) return; rec = { id: newId(), t: Date.now(), name: new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), segs: [], live: true }; setMode('follow'); await saveTrack(); recUi(); drawTrack(rec); say('Recording. Keep the app open on screen.', 7000); return; }
   const t = rec; t.live = false; delete t.gap; await saveTrack(); rec = null; recUi(); showTrack(t); };
 function showTrack(t) { drawTrack(t); const pts = t.segs.flat(); if (pts.length > 1) map.fitBounds(boxOf({ coordinates: pts.map(p => [p[0], p[1]]) }), { padding: 70, maxZoom: 16 });
   open(el('h2', { textContent: t.name }), el('p', { textContent: trackMiles(t.segs).toFixed(2) + ' miles' + (pts.length > 1 ? ' in ' + Math.max(1, Math.round((pts.at(-1)[2] - pts[0][2]) / 60000)) + ' min' : '') }), el('div', { className: 'btns' }, btn('Export GPX', () => saveFile(t.name.replace(/[^\w]+/g, '-') + '.gpx', gpx(t), 'application/gpx+xml')), btn('Hide', () => { drawTrack(rec); shut(); }), btn('Delete', async () => { await del('tracks', t.id); drawTrack(rec); shut(); open(el('h2', { textContent: 'Track deleted' }), el('div', { className: 'btns' }, btn('Undo', async () => { await put('tracks', t.id, t); showTrack(t); }, 'go'))); }, 'del'))); }
