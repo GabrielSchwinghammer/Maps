@@ -58,7 +58,7 @@ map.on('movestart', stopPress);
 /* ---------- where pins appear in the rest of the app ---------- */
 App.on('ready', loadPins);
 App.tool({ id: 'bPin', label: 'Pin', title: 'Drop a pin', bar: true, order: 20, icon: '<path d="M12 22s7-7.2 7-12.500A7 7 0 0 0 5 9.500C5 14.8 12 22 12 22z"/><circle cx="12" cy="9.5" r="2.5"/>', run: () => { const c = map.getCenter(); placePin({ at: mode === 'follow' && fix ? fix.at : [c.lng, c.lat] }); } });
-App.action('parcel', ({ at, feature }) => { const p = feature.properties; return btn('Save as pin', () => placePin({ at, name: p.lbl, note: join(['Parcel ' + clean(p.pin), join(p.addr)], '\n') }), 'go'); });
+App.action('parcel', ({ at, feature }) => { const p = feature.properties; return btn('Save as pin', () => placePin({ at, name: p.lbl || 'Parcel ' + clean(p.pin), note: join(['Parcel ' + clean(p.pin), join(p.addr)], '\n') }), 'go'); });
 const pinList = async () => (await all('pins')).sort((a, b) => b.t - a.t);
 App.saved(100, async () => { const pins = await pinList(); return [el('h3', { textContent: 'Pins' }), ...(pins.length ? pins.map(p => savedRow(p.name, clean(p.note).slice(0, 60), () => { map.flyTo({ center: p.at, zoom: Math.max(15, map.getZoom()) }); setMode(watch != null ? 'on' : 'off'); showPin(p); })) : [el('p', { className: 'mute', textContent: 'Tap Pin, or press and hold the map, to drop one.' })])]; });
 App.backup('pins', { get: pinList, set: async list => { for (const p of list) { await put('pins', p.id, p); drawPin(p); } } });
