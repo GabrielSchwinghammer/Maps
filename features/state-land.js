@@ -54,7 +54,7 @@
       o.name = o.k === 'other' ? 'State forest land' : tidy(o.name) + (o.k === 'forest' ? ' State Forest' : o.k === 'sna' ? ' SNA' : o.k === 'park' ? ' ' + o.unit : '');
       o.find = [o.name, o.kind, o.k === 'forest' || o.k === 'other' ? 'woods' : '', ...o.counties.map(c => c + ' county'), o.town, ...(o.game || [])].join(' ').toLowerCase(); });
     return out; }
-  function load() { if (places && !missing.length) return Promise.resolve(places);
+  function load() { if (places && !loading && !missing.length) return Promise.resolve(places);
     return loading ||= (async () => { const bad = [], got = new Map(); let left = CONFIG.stateland.length;
       // Show each kind as it arrives, so one slow reply doesn't hold up the rest.
       const show = () => { places = build(got); dist = { from: null, d: new Map() }; draw(got.get('open') || []); arrived?.(); };
@@ -125,7 +125,8 @@
       const c = map.getCenter(), from = fix ? fix.at : [c.lng, c.lat], close = places.filter(o => !wanted(o) ? false : pick.k ? o.k === pick.k : o.k !== 'other').map(o => ({ o, d: off(o, from) })).sort((a, b) => a.d - b.d).slice(0, missing.length ? 2 : 3);
       return [title(`${pick.k ? KINDS[pick.k].chip : 'State land'}${pick.hunt ? ' to hunt' : ''} near ${fix ? 'you' : 'map center'}`), ...close.map(({ o, d }) => el('button', { className: 'trail-row', onclick: () => showPlace(o, true) }, el('span', {}, o.name, el('small', { textContent: [o.kind, acresText(o.acres), o.hunt.short].filter(Boolean).join(', ') })), el('span', { className: 'trail-d', textContent: milesText(d) }))), missing.length > 0 && el('p', { className: 'mute', textContent: 'Some state land didn’t load, so closer places may be missing.' })]; };
     panel({ brief, live: true }, el('h2', { textContent: 'Find state land', className: 'find-h' }), box, huntRow, chips, sort, body);
-    if (!places || missing.length) { if (!places) body.replaceChildren(el('p', { textContent: 'Getting the state land list. The first time takes a little longer.' })); else list(); arrived = () => body.isConnected && list(); await load(); if (!body.isConnected) return;
+    // Still loading counts too: the first kinds may be here while the rest are on their way.
+    if (!places || loading || missing.length) { if (!places) body.replaceChildren(el('p', { textContent: 'Getting the state land list. The first time takes a little longer.' })); else list(); arrived = () => body.isConnected && list(); await load(); if (!body.isConnected) return;
       if (!places) { body.replaceChildren(el('p', { textContent: navigator.onLine ? 'Couldn’t reach the DNR’s map server.' : 'The state land list isn’t saved on this phone yet. Open it once with signal.' }), btn('Try again', finder)); failed = true; redrawBrief(); return; } }
     list(); }
   App.tool({ id: 'bLand', label: 'Land', title: 'Find state land', bar: true, order: 17, icon: '<path d="M8 3 3.500 10H6l-3.500 6h11L10 10h2.500zM8 16v5M17 9l-2.500 4H16l-2 3.500h7.500L19 13h1.500zM17.500 16.500V21"/>', run: finder });
