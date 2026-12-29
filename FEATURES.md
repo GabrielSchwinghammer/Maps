@@ -22,7 +22,7 @@ A feature is one file in `features/`, plus one line in `files.js`. You should no
 | `App.on('fix', fn)` | Each GPS position: `{at: [lng, lat], acc, mph, heading, t}`. `acc` is metres; `mph` and `heading` can be null. |
 | `App.on('hide', fn)`, `App.on('online', fn)` | The app went to the background; signal came back. |
 | `App.tap(order, fn)` | Map taps, lowest order first. `fn({at, point, box, event})` returns true if it used the tap. Built in: trails and roads 100, lakes 150, property 200, depth 300, land 400. Use 10 while a mode such as measuring is active, 50 for your own map items. |
-| `App.action(kind, fn)` | Adds a button to a details sheet. `kind` is `pin`, `parcel`, `line` (trail or road), `track`, `land` (state land: `item.place`, `item.at`), `lake`, or `lakeinfo` (a section of its own above a lake's fish surveys; gets the same item as `lake`). `fn(item)` returns an element or null. `item.at` is `[lng, lat]`; pins and tracks are the saved record itself (a track has `segs`, no `at`), the others have `feature`. |
+| `App.action(kind, fn)` | Adds a button to a details sheet. `kind` is `pin`, `parcel`, `line` (trail or road), `track`, `lake` (a button), `lakeinfo` (a section above the fish surveys, same item as `lake`) or `land` (a section on a state land sheet; the item is `{at, place}`). `fn(item)` returns an element or null. `item.at` is `[lng, lat]`; pins and tracks are the saved record itself (a track has `segs`, no `at`), the others have `feature`. |
 | `App.saved(order, fn)` | Adds a section to Saved. `fn` returns an array of elements and can be async. Pins 100, tracks 200, backup 900. |
 | `App.backup(key, {get, set})` | Adds `key` to Export and Restore. `get()` returns the data, `set(data)` puts it back. A key missing from an old backup is skipped. |
 
@@ -55,6 +55,10 @@ rules text general and link to the DNR: hunting rules change and differ between 
 Where to fish (`features/spots.js`): each fish's depths and favorite kinds of places, by season, are in `FISH`. The places
 themselves are worked out from the DNR's depth lines in `features/spots-math.js`, which has no page code and runs in Node.
 They are rules of thumb, so keep the wording that way, and never suggest that ice is safe. Fish ids match `features/lures.js`.
+
+Seasons and limits (`features/rules.js`, dates in `features/rules-data.js`): these are legal rules. Each set has a last day and
+is hidden after it. Update fishing every March 1 and hunting every August from the DNR pages named at the top of
+`rules-data.js`. Special rules by lake, invasive species, launches and deer areas come live from the DNR.
 
 Rules that protect saved data: keep the database name `northwoods`, its version and its four
 stores. Add optional fields to pins and tracks; never rename or remove one. Keep the backup's
