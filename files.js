@@ -3,12 +3,12 @@
    Raise the version after changing any file, so phones pick up the new copy. */
 self.APP_FILES = {
   version: 7,
-  styles: ['vendor/maplibre-gl.css', 'app.css', 'features/pins.css', 'features/fishing.css', 'features/navigate.css', 'features/find-trails.css', 'features/iphone.css', 'features/lake-surveys.css'],
+  styles: ['vendor/maplibre-gl.css', 'app.css', 'features/pins.css', 'features/fishing.css', 'features/navigate.css', 'features/find-trails.css', 'features/iphone.css', 'features/lake-surveys.css', 'features/lures.css'],
   scripts: [
     'vendor/maplibre-gl.js', 'config.js', 'registry.js', 'features/counties.js', 'app.js',
     'features/iphone.js', 'features/pins.js', 'features/measure.js',
     'features/tracks.js', 'features/navigate-math.js', 'features/navigate.js',
-    'features/find-trails.js', 'features/state-land.js', 'features/lake-surveys.js',
+    'features/find-trails.js', 'features/state-land.js', 'features/lake-surveys.js', 'features/lures.js',
     'vendor/suncalc.js', 'fishing.js', 'features/fishing-panel.js',
   ],
   other: ['manifest.webmanifest', 'icon-192.png', 'icon-512.png'],
