@@ -1,54 +1,11 @@
 'use strict';
-/* "Where to fish": numbered spots on a lake for the fish you pick, on ice or open water. Opened from a lake's panel.
-   Depth lines come from the DNR for the whole lake at once and are kept on the phone. features/spots-math.js picks the places;
-   this file holds what each fish tends to like, and the words. The depths are common fishing advice, not measurements. Edit freely. */
+/* The Where tab: colors a lake from green (best on that lake) to red (worst) for the fish you pick, with the five best places
+   numbered. "Best fishing areas" in Layers colors every lake on screen the same way. Depth lines come from the DNR for the whole lake
+   at once and are kept on the phone. features/spots-math.js rates the places and features/spots-data.js holds what each fish likes;
+   this file draws it and holds the words. */
 {
-  /* ---------- parts of the season ---------- */
-  // from: first day (month-day). mid: a day in the middle, for features that want a date.
-  const WHEN = { early: { label: 'Early ice', ice: true, from: '12-01', mid: '12-20' }, mid: { label: 'Midwinter', ice: true, from: '01-11', mid: '01-31' }, late: { label: 'Late ice', ice: true, from: '02-21', mid: '03-20' },
-    spring: { label: 'Spring', from: '04-21', mid: '05-18' }, summer: { label: 'Summer', from: '06-16', mid: '07-31' }, fall: { label: 'Fall', from: '09-16', mid: '10-20' } };
-  const today = () => { const d = new Date(), k = String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    return k >= '12-01' || k < '01-11' ? 'early' : Object.keys(WHEN).filter(w => w !== 'early' && WHEN[w].from <= k).at(-1); };
-  const midDate = w => { const y = new Date().getFullYear(); return w === today() ? new Date() : new Date(`${y}-${WHEN[w].mid}T12:00:00`); };
-
-  /* ---------- what each fish likes ---------- */
-  // How much each kind of place suits, 0 to 1.
-  const EDGE = { hump: 1, point: .95, turn: .7, break: .75, slope: .35, flat: .25, hole: .25 };       // structure next to deep water
-  const WEED = { hump: .75, point: .9, turn: .95, break: .8, slope: .6, flat: .75, hole: .1 };        // around the weed edge
-  const BAY = { hump: .2, point: .5, turn: 1, break: .4, slope: .7, flat: .9, hole: .1 };             // shallow, protected water
-  const DEEP = { hump: .5, point: .5, turn: .6, break: .4, slope: .4, flat: .65, hole: 1 };           // out over the basin
-  const ROAM = { hump: .9, point: .7, turn: .6, break: .6, slope: .45, flat: .9, hole: .5 };          // flats and the edges of humps
-  // Per season: [depth to start, best from, best to, depth to stop, in feet], then the places liked.
-  // `codes` are the DNR survey's fish codes. `ice: false` leaves a fish out of ice fishing. `weeds` ties its depths to how clear the water is.
-  const FISH = {
-    walleye: { name: 'Walleye', codes: 'WAE WAS SAR', clarity: true, early: [[6, 10, 18, 28], EDGE], mid: [[14, 20, 32, 42], EDGE], late: [[10, 16, 28, 38], EDGE], spring: [[3, 6, 15, 22], EDGE], summer: [[10, 15, 28, 38], EDGE], fall: [[12, 18, 32, 45], EDGE],
-      tipIce: 'Walleyes feed on edges at dawn and dusk, so start on the shallow side then and slide deeper in the middle of the day.', tip: 'Walleyes move up shallow at dawn, dusk and on windy or cloudy days, and slide down the edge in bright sun.' },
-    pike: { name: 'Northern pike', codes: 'NOP SIP', weeds: true, early: [[2, 5, 12, 18], WEED], mid: [[4, 7, 16, 25], WEED], late: [[2, 4, 10, 16], BAY], spring: [[2, 3, 8, 14], BAY], summer: [[5, 8, 18, 28], WEED], fall: [[5, 9, 20, 30], WEED],
-      tipIce: 'Set tip-ups at a few depths, from the weeds down the drop-off.', tip: 'Work along weed edges. Bigger pike often go deeper and cooler in midsummer.' },
-    perch: { name: 'Yellow perch', codes: 'YEP', early: [[4, 8, 18, 28], WEED], mid: [[14, 20, 36, 46], ROAM], late: [[4, 8, 20, 30], ROAM], spring: [[2, 4, 12, 18], BAY], summer: [[7, 12, 25, 35], ROAM], fall: [[8, 15, 30, 40], ROAM],
-      tipIce: 'Perch roam in schools near bottom, so keep moving until you find them.', tip: 'Perch stay close to bottom in schools. If you catch one, stay put.' },
-    crappie: { name: 'Crappie', codes: 'BLC WHC CRP HCR', early: [[7, 12, 28, 38], DEEP], mid: [[14, 20, 36, 48], DEEP], late: [[5, 10, 25, 35], DEEP], spring: [[1, 3, 8, 13], BAY], summer: [[6, 10, 20, 28], WEED], fall: [[12, 20, 35, 45], DEEP],
-      tipIce: 'Crappies often hang well above the bottom, so check the whole water column.', tip: 'In spring look for reeds and wood in warm bays. Later they hang off weed edges, often above the bottom.' },
-    bluegill: { name: 'Sunfish and bluegill', codes: 'BLG PMK HSF GSF SUN LES', weeds: true, early: [[2, 6, 13, 20], WEED], mid: [[8, 13, 27, 34], DEEP], late: [[2, 5, 12, 20], BAY], spring: [[1, 2, 7, 11], BAY], summer: [[4, 7, 16, 23], WEED], fall: [[6, 11, 22, 30], WEED],
-      tipIce: 'Look for weeds that are still green. As they die back, sunfish move out toward deeper water.', tip: 'Smaller sunfish stay shallow. Bigger ones are often out at the deep weed edge.' },
-    bass: { name: 'Largemouth bass', codes: 'LMB', weeds: true, early: [[3, 6, 14, 22], WEED], mid: [[6, 10, 20, 28], WEED], late: [[3, 6, 15, 22], WEED], spring: [[1, 2, 8, 13], BAY], summer: [[3, 6, 16, 23], WEED], fall: [[4, 8, 18, 26], WEED],
-      tipIce: 'Bass bite slowly under ice. Small baits near green weeds work best.', tip: 'Weeds, docks and reeds matter as much as depth. The depth map can’t show those.' },
-    smallmouth: { name: 'Smallmouth bass', codes: 'SMB', early: [[12, 20, 35, 45], EDGE], mid: [[15, 24, 38, 48], EDGE], late: [[12, 20, 35, 45], EDGE], spring: [[2, 4, 12, 18], EDGE], summer: [[5, 9, 22, 32], EDGE], fall: [[10, 16, 32, 42], EDGE],
-      tipIce: 'Smallmouth bunch up deep and barely move in winter.', tip: 'Smallmouth like rock and gravel. If the bottom here is mud, try the next spot.' },
-    muskie: { name: 'Muskie', codes: 'MUE TME', ice: false, weeds: true, spring: [[2, 5, 13, 20], WEED], summer: [[4, 8, 18, 30], { ...WEED, hump: 1, point: 1 }], fall: [[6, 12, 28, 40], EDGE],
-      tip: 'Low light and wind help. In fall, work the steeper edges close to deep water.' },
-    laketrout: { name: 'Lake trout', codes: 'LAT SPT', early: [[25, 35, 65, 100], EDGE], mid: [[28, 40, 90, 130], EDGE], late: [[25, 35, 80, 120], EDGE], spring: [[5, 10, 35, 60], EDGE], summer: [[35, 50, 90, 130], EDGE], fall: [[10, 20, 50, 80], EDGE],
-      tipIce: 'Lake trout use the whole water column, so fish from the bottom right up to the ice.', tip: 'They need cold water, so they’re deep in summer and can be shallow in spring.' },
-    trout: { name: 'Stream trout', codes: 'RBT BNT BKT TIT', early: [[2, 5, 15, 25], WEED], mid: [[4, 8, 22, 32], WEED], late: [[2, 5, 18, 28], WEED], spring: [[2, 5, 15, 25], WEED], summer: [[12, 18, 35, 50], EDGE], fall: [[3, 6, 18, 30], WEED],
-      tipIce: 'Trout cruise close to shore under ice, often just below it.', tip: 'Trout cruise. Early and late they’re near shore; in summer they go down to cooler water.' },
-    whitefish: { name: 'Tullibee and whitefish', codes: 'TLC CIS LKW', early: [[22, 30, 50, 65], DEEP], mid: [[30, 48, 80, 100], DEEP], late: [[25, 38, 62, 80], DEEP], spring: [[10, 20, 50, 70], DEEP], summer: [[28, 38, 65, 90], DEEP], fall: [[5, 12, 40, 60], EDGE],
-      tipIce: 'They school over deep water and hang well above the bottom.', tip: 'They need cold water with oxygen, so they hang over deep water in summer.' },
-    eelpout: { name: 'Eelpout (burbot)', codes: 'BUB', early: [[18, 25, 50, 75], EDGE], mid: [[16, 24, 50, 75], EDGE], late: [[8, 14, 40, 60], EDGE], spring: [[25, 35, 70, 100], DEEP], summer: [[35, 45, 90, 130], DEEP], fall: [[25, 35, 65, 90], EDGE],
-      tipIce: 'Eelpout feed after dark, right on the bottom. They come shallower late in winter.', tip: 'They hold in the deepest, coldest water once it warms up.' },
-    catfish: { name: 'Catfish', codes: 'CCF FCF', early: [[12, 18, 40, 60], DEEP], mid: [[14, 20, 45, 65], DEEP], late: [[12, 18, 40, 60], DEEP], spring: [[2, 4, 14, 22], BAY], summer: [[4, 8, 20, 30], ROAM], fall: [[8, 14, 30, 45], DEEP],
-      tipIce: 'Winter catfish pack into the deepest holes and hardly move.', tip: 'After dark they come up on flats to feed.' } };
-  // Weeds and light reach deeper in clear water, so those fish do too. 10 ft is a middling lake; clear is how far down the DNR's disk could be seen.
-  function wants(fish, when, clear) { const [range, like] = FISH[fish][when]; const m = clear > 0 && (FISH[fish].weeds || FISH[fish].clarity) ? Math.max(.75, Math.min(1.3, 1 + (clear - 10) * .03)) : 1; return { range: range.map(v => v * m), like }; }
+  const { WHEN, FISH, wants } = SpotData;
+  const midDate = w => w === now.auto ? new Date() : new Date(`${new Date().getFullYear()}-${WHEN[w].mid}T12:00:00`);
 
   /* ---------- the lake's depth lines, kept on the phone ---------- */
   const WATER = CONFIG.depth[0].url;
@@ -78,34 +35,52 @@
       slope: () => `An easy slope at a good depth, from about ${ft(s.least)} to ${ft(s.most)}. Nothing special in its shape, so try it after the others.` }[s.kind]();
     return t + (s.windy ? ' The wind is pushing toward this shore today, which often brings food in.' : ''); }
 
-  /* ---------- the score ---------- */
-  // How good the place is for this fish, 0 to 100, on one scale for every lake: the shape of the bottom and how the fish did in the DNR's nets.
-  // It says nothing about today. That is the Fish score on the When tab.
   const scoreWord = n => n >= 75 ? 'great' : n >= 60 ? 'good' : n >= 40 ? 'fair' : 'poor';
-  function health(info, seenBefore) { const all = (info?.surveys || []).filter(s => s.fish.length), s = all.find(s => s.standard) || all[0], age = s ? (Date.now() - Date.parse(s.date)) / (365.25 * DAY) : null, out = {};
-    for (const [k, f] of Object.entries(FISH)) { const mine = (s?.fish || []).filter(c => f.codes.split(' ').includes(c.species)), nets = [];
-      // One net per kind of fish, the one that catches it best. Bass and muskie rarely end up in nets, so they count as caught but not rated.
-      for (const code of new Set(mine.map(c => c.species))) { const best = App.bestNet(code), usual = mine.filter(c => c.species === code && /^Standard (gill|trap) nets$/.test(c.gear) && +(c.quartileCount || '').split('-')[1] > 0), c = best !== 0 && (usual.find(c => c.gear === best) || usual[0]), [lo, hi] = c ? c.quartileCount.split('-').map(Number) : [0, 0]; nets.push({ rate: c ? +c.CPUE || 0 : 0, lo, hi }); }
-      const netted = nets.filter(x => x.hi > 0); out[k] = SpotMath.doing(netted.length ? netted : nets.length ? nets : seenBefore[k] ? [{ rate: 0, lo: 1, hi: 2 }] : [], age); }
-    return { fish: out, year: s ? new Date(s.date).getUTCFullYear() : null, old: age > 10 }; }
   const rough = () => !now.health.year ? 'There’s no DNR fish survey for this lake, so scores are rough.' : now.health.old ? `The last full fish survey was in ${now.health.year}, so scores are less certain.` : '';
-  const rated = found => { found.spots.forEach(s => { s.score = SpotMath.score(s.shape, now.health.fish[now.fish]); }); return found; };
 
-  /* ---------- near one place ---------- */
-  const NEAR = 400;   // metres, about a quarter mile
-  const way = (a, b) => { const k = Math.cos(a[1] * Math.PI / 180); return compass((Math.atan2((b[0] - a[0]) * k, b[1] - a[1]) * 180 / Math.PI + 360) % 360); };
-  const far = mi => mi < .38 ? (Math.max(50, Math.round(mi * 5280 / 50) * 50)).toLocaleString('en-US') + ' ft' : mi.toFixed(1) + ' mi';
-  const fromHere = s => { const d = miles(now.near.at, s.at); return d * 5280 < 60 ? 'Right where you picked' : `${far(d)} ${way(now.near.at, s.at)} of ${now.near.gps ? 'you' : 'where you tapped'}`; };
-  // at is where they tapped or stand. On land, such as at a house, the nearest water within half a mile is used.
-  function goNear(at, gps) { const w = SpotMath.toWater(now.grid, at, gps ? 800 : 60); if (!w) { if (gps) say(`You’re too far from ${now.lake.name} for that. Tap the lake where you’d like to fish.`, 7000); return false; }
-    now.near = { at, water: w, gps }; now.box = null; list(true); return true; }
-  const watching = () => now?.found && now.view?.isConnected && !$('sheet').hidden;
-  App.tap(60, ({ at }) => watching() && goNear(at, false));
+  /* ---------- the colors ---------- */
+  const STOPS = [[0, 190, 32, 28], [.3, 236, 116, 34], [.55, 250, 214, 60], [.78, 128, 196, 62], [1, 8, 128, 56]];
+  const LUT = Array.from({ length: 256 }, (_, i) => { const v = i / 255, k = Math.max(1, STOPS.findIndex(s => s[0] >= v)), a = STOPS[k - 1], b = STOPS[k], t = (v - a[0]) / (b[0] - a[0]); return [1, 2, 3].map(j => Math.round(a[j] + (b[j] - a[j]) * t)); });
+  // A picture of the lake and the corners to pin it to. Rows are spaced the way the web map spaces them, so the shore lines up.
+  function picture(g, want) { const heat = SpotMath.heat(g, want), { W, H } = g, c = el('canvas', { width: W, height: H }), x = c.getContext('2d'), img = x.createImageData(W, H), a = g.at(0), b = g.at(W * H - 1), hx = (b[0] - a[0]) / (W - 1) / 2, hy = (a[1] - b[1]) / (H - 1) / 2;
+    const w = a[0] - hx, e = b[0] + hx, n = a[1] + hy, s = b[1] - hy, my = lat => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)), N = my(n), S = my(s);
+    for (let r = 0; r < H; r++) { const lat = (2 * Math.atan(Math.exp(N - (r + .5) / H * (N - S))) - Math.PI / 2) * 180 / Math.PI, y = Math.max(0, Math.min(H - 1, Math.floor((n - lat) / (2 * hy)))); for (let q = 0; q < W; q++) { const v = heat(q, y); if (v < 0) continue; const o = (r * W + q) * 4, [R, G, B] = LUT[Math.round(v * 255)]; img.data[o] = R; img.data[o + 1] = G; img.data[o + 2] = B; img.data[o + 3] = 255; } }
+    x.putImageData(img, 0, 0); return { url: c.toDataURL(), coordinates: [[w, n], [e, n], [e, s], [w, s]] }; }
+  const MOST = 10, MIN_ZOOM = 10.5, shown = new Map(), made = new Map(), failed = new Set();   // shown: lake number to what is drawn; made: recent pictures
+  function unpaint(dow) { const id = 'heat-' + dow; if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); shown.delete(dow); }
+  function paint(dow, key, pic) { if (shown.get(dow) === key) return; const id = 'heat-' + dow, src = map.getSource(id); if (src) src.updateImage(pic); else { map.addSource(id, { type: 'image', ...pic });
+      map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': .62, 'raster-fade-duration': 0 } }, map.getLayer('parcels-hit') ? 'parcels-hit' : undefined); } shown.set(dow, key); }
+  function keepPic(key, pic) { made.delete(key); made.set(key, pic); if (made.size > 14) made.delete(made.keys().next().value); return pic; }
+  const picks = async at => now ? { fish: now.fish, when: now.when } : { fish: FISH[pref('spots', {}).fish] ? pref('spots', {}).fish : 'walleye', when: SpotData.season(new Date(), (await App.ice(at)).ice) };
+  let job = 0;
+  async function color() { const my = ++job; if (!map.getStyle()) return; const c = map.getCenter(), p = await picks([c.lng, c.lat]); if (my !== job) return;
+    if (WHEN[p.when].ice && FISH[p.fish].ice === false) p.fish = 'walleye';
+    const near = layers.fishheat && map.getZoom() >= MIN_ZOOM ? [...new Map(rendered({ layers: ['fishlakes-f'] }).map(f => [f.properties.dow, f.properties])).values()].filter(l => l.dow && l.dow !== now?.lake.dow).sort((a, b) => b.acres - a.acres).slice(0, MOST) : [];
+    const want = new Set(near.map(l => l.dow)); if (now?.grid) want.add(now.lake.dow); for (const d of [...shown.keys()]) if (!want.has(d) && !(layers.fishheat && map.getZoom() < MIN_ZOOM)) unpaint(d); if (!layers.fishheat) for (const d of [...shown.keys()]) if (d !== now?.lake.dow) unpaint(d);
+    if (now?.grid) { const key = [now.lake.dow, p.fish, p.when].join('|'); paint(now.lake.dow, key, made.get(key) || keepPic(key, picture(now.grid, wants(p.fish, p.when, now.clear)))); }
+    legend(p);
+    for (const l of near) { const key = [l.dow, p.fish, p.when].join('|'); let pic = made.get(key); if (failed.has(l.dow)) continue;
+      if (!pic) { let d, info; try { [d, info] = await Promise.all([depths(l.dow), App.lakeSurveys(l.dow).catch(() => null)]); } catch { failed.add(l.dow); continue; } if (my !== job) return;
+        const h = SpotData.health(info?.surveys, Date.now()), g = !(h.year && !h.seen[p.fish]) && SpotMath.grid(d.lines, 100000); pic = keepPic(key, g ? picture(g, wants(p.fish, p.when, info?.clear)) : { none: true }); await new Promise(r => setTimeout(r, 15)); if (my !== job) return; }
+      if (pic.none) unpaint(l.dow); else paint(l.dow, key, pic); legend(p); } }
+  const colorSafe = () => color().catch(e => console.error('Fishing colors:', e));
+  // A small key on the map. Tapping it opens the Where tab, to change the fish.
+  const chip = el('button', { id: 'heatKey', className: 'heat-key', hidden: true, onclick: () => openHere() });
+  function legend(p) { chip.hidden = !shown.size; if (!shown.size) return; chip.replaceChildren(el('b', { textContent: `${FISH[p.fish].name}, ${WHEN[p.when].label.toLowerCase()}` }), el('span', {}, 'Worst', el('i'), 'Best')); }
+  App.layer({ id: 'fishheat', order: 64, on: false, label: 'Best fishing areas', sub: 'Zoom in on lakes. Green is best on each lake, red is worst', color: 'linear-gradient(90deg,#be201c,#fad63c,#088038)', fill: true,
+    // It finds the lakes on screen through the lake outlines, so those have to be on too.
+    show: () => { if (!layers.fishlakes) { layers.fishlakes = true; keep('layers', layers); App.applyLayers(); refresh(); } } });
+  const everywhere = on => { layers.fishheat = on; keep('layers', layers); if (on && !layers.fishlakes) { layers.fishlakes = true; keep('layers', layers); App.applyLayers(); refresh(); } colorSafe(); };
+  let soon; const later = () => { clearTimeout(soon); soon = setTimeout(() => (layers.fishheat || shown.size) && colorSafe(), 350); };
+  App.on('ready', () => { document.body.append(chip); map.on('moveend', later); map.on('sourcedata', e => { if (e.sourceId === 'fishlakes' && layers.fishheat && e.isSourceLoaded) later(); }); later(); });
+  App.on('layers', later); App.on('online', () => { failed.clear(); later(); });
 
   /* ---------- on the map ---------- */
-  let now = null, turnNo = 0;   // the lake being shown: { lake, grid, year, info, fish, when, found, marks }
-  const wipe = () => { now?.marks.forEach(m => m.remove()); now?.ring?.remove(); if (now) { now.marks = []; now.ring = null; } };
-  function clear() { wipe(); now = null; turnNo++; shut(); }
+  let now = null, turnNo = 0;   // the lake being shown: { lake, grid, year, health, fish, when, auto, found, marks }
+  const wipe = () => { now?.marks.forEach(m => m.remove()); if (now) now.marks = []; };
+  function clear() { wipe(); now = null; turnNo++; shut(); colorSafe(); }
+  // Taps on the lake do nothing while its Where tab is open, so looking around the colors doesn't switch panels.
+  App.tap(60, ({ at, point }) => !!now?.found && !!now.view?.isConnected && !$('sheet').hidden && App.lakeAt(point, at)?.dow === now.lake.dow);
   function mark(s, i) { const e = el('button', { className: 'spot', textContent: i + 1, ariaLabel: `Spot ${i + 1}: ${title(s)}, score ${s.score}` });
     e.onclick = ev => { ev.stopPropagation(); if (window.mapTool) window.mapTool.tap(s.at); else showSpot(i); }; return new maplibregl.Marker({ element: e }).setLngLat(s.at).addTo(map); }
   // Opens a sheet; where panels have a short size, brief() is what shows there.
@@ -113,12 +88,12 @@
   // Room for the sheet: beside the map on wide screens, over the bottom of it on phones. Call these after the sheet is open.
   const wide = () => innerWidth >= 700, covered = () => wide() ? 0 : Math.max(0, map.getContainer().getBoundingClientRect().bottom - (window.sheetEdge ? sheetEdge() : $('sheet').getBoundingClientRect().top));
   function frame(at) { if (!at.length) return; const b = at.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(at[0], at[0])); setMode(watch != null ? 'on' : 'off');
-    map.fitBounds(b, { padding: wide() ? { top: 100, bottom: 60, left: 440, right: 60 } : { top: 45, bottom: covered() + 28, left: 36, right: 60 }, maxZoom: 14.5, duration: 700 }); }
+    map.fitBounds(b, { padding: wide() ? { top: 100, bottom: 60, left: 440, right: 60 } : { top: 76, bottom: covered() + 24, left: 24, right: 24 }, maxZoom: 14.5, duration: 700 }); }
   function showSpot(i) { const s = now.found.spots[i], f = FISH[now.fish], name = `${f.name} spot ${i + 1}, ${now.lake.name}`, pick = n => { now.marks.forEach((m, k) => m.getElement().classList.toggle('on', k === n)); };
     pick(i); setPick(); setMode(watch != null ? 'on' : 'off'); const go = () => window.Guide ? btn('Guide me', () => Guide.to(s.at, name), 'go') : null;
-    const rate = () => el('p', { className: 'sp-rate' }, 'Spot score ', el('b', { textContent: s.score }), ` out of 100, ${scoreWord(s.score)}`), where = now.near && fromHere(s), head = now.view = el('h2', { textContent: `${i + 1}. ${title(s)}` });
-    show(() => [el('h2', { textContent: `${i + 1}. ${title(s)}` }), rate(), el('p', { textContent: where || why(s) }), el('div', { className: 'btns' }, go(), btn('All spots', () => list()))],
-      head, rate(), el('p', { className: 'mute', textContent: join([now.lake.name, f.name + ', ' + WHEN[now.when].label.toLowerCase(), !now.near?.gps && fix && distance(miles(fix.at, s.at)) + ' from you'], ' · ') }), where && el('p', { textContent: where + '.' }), el('p', { textContent: why(s) }), rough() && el('p', { className: 'mute', textContent: rough() }),
+    const rate = () => el('p', { className: 'sp-rate' }, 'Spot score ', el('b', { textContent: s.score }), ` out of 100, ${scoreWord(s.score)}`), head = now.view = el('h2', { textContent: `${i + 1}. ${title(s)}` });
+    show(() => [el('h2', { textContent: `${i + 1}. ${title(s)}` }), rate(), el('p', { textContent: why(s) }), el('div', { className: 'btns' }, go(), btn('All spots', () => list()))],
+      head, rate(), el('p', { className: 'mute', textContent: join([now.lake.name, f.name + ', ' + WHEN[now.when].label.toLowerCase(), fix && distance(miles(fix.at, s.at)) + ' from you'], ' · ') }), el('p', { textContent: why(s) }), rough() && el('p', { className: 'mute', textContent: rough() }),
       el('div', { className: 'btns' }, go(), btn('Save as pin', () => placePin({ at: s.at, name, note: `${title(s)}. ${WHEN[now.when].label}. Suggested from the depth map.` })), btn('All spots', () => list())),
       s.depth >= 28 && deepNote(), WHEN[now.when].ice && iceNote());
     map.easeTo({ center: s.at, zoom: Math.max(14, map.getZoom()), offset: wide() ? [200, 0] : [0, -Math.round(covered() / 2)] }); }
@@ -129,53 +104,54 @@
   const opts = (kids, value, onchange, label) => { const s = el('select', { className: 'fs-pick', ariaLabel: label, onchange: () => onchange(s.value) }, ...kids); s.value = value; return s; };
   const opt = ([value, textContent]) => el('option', { value, textContent });
   const head = lake => App.lakeHead(lake, 'spots');
-  async function start(lake) { wipe(); const my = ++turnNo, body = el('p', { textContent: 'Getting the lake’s depth map…' }); setPick(); open(...head(lake), body);
+  async function start(lake) { wipe(); now = null; const my = ++turnNo, body = el('p', { textContent: 'Getting the lake’s depth map…' }); setPick(); open(...head(lake), body);
     const alive = () => my === turnNo && body.isConnected && !$('sheet').hidden;
-    let d, info; try { [d, info] = await Promise.all([depths(lake.dow), lake.surveys().catch(() => null)]); }
+    let d, info, ice, index; try { [d, info, ice, index] = await Promise.all([depths(lake.dow), lake.surveys().catch(() => null), App.ice(lake.at, lake.dow), App.lakeList().catch(() => null)]); }
     catch { if (alive()) body.replaceWith(el('p', { textContent: navigator.onLine ? 'Couldn’t reach the DNR’s depth maps.' : 'This lake’s depth map isn’t saved on this phone yet. Open this once with signal.' }), btn('Try again', () => start(lake))); return; }
-    if (!alive()) return; body.textContent = 'Working out spots…'; await new Promise(r => setTimeout(r, 30)); if (!alive()) return;
-    const grid = SpotMath.grid(d.lines); if (!grid) { now = null; body.textContent = d.lines.length ? 'The DNR’s depth map for this lake doesn’t have enough detail to suggest spots.' : 'The DNR hasn’t mapped the depths of this lake, so there’s nothing to suggest spots from.'; return; }
-    const saw = new Map(); for (const s of (info?.surveys || []).slice().reverse()) { const r = {}; for (const c of s.fish) r[c.species] = Math.max(r[c.species] || 0, +c.CPUE || 0); for (const k in r) saw.set(k, r[k] || saw.get(k) || .01); }   // the newest catch rate wins
-    const rate = Object.fromEntries(Object.entries(FISH).map(([k, f]) => [k, Math.max(0, ...f.codes.split(' ').map(c => saw.get(c) || 0))]));
-    const p = pref('spots', {}); now = { lake, grid, year: d.year, rate, health: health(info, rate), clear: info?.clear, when: today(), fish: p.fish, marks: [] };
-    if (!FISH[now.fish] || (saw.size && !rate[now.fish])) now.fish = rate.walleye || !saw.size ? 'walleye' : Object.keys(FISH).sort((a, b) => rate[b] - rate[a])[0];
-    if (WHEN[now.when].ice && FISH[now.fish].ice === false) now.fish = 'walleye';
+    if (!alive()) return; body.textContent = 'Working out the best areas…'; await new Promise(r => setTimeout(r, 30)); if (!alive()) return;
+    const grid = SpotMath.grid(d.lines); if (!grid) { body.textContent = d.lines.length ? 'The DNR’s depth map for this lake doesn’t have enough detail to rate it.' : 'The DNR hasn’t mapped the depths of this lake, so there’s nothing to rate it from.'; return; }
+    const health = SpotData.health(info?.surveys, Date.now()), any = Object.values(health.seen).some(Boolean), auto = SpotData.season(new Date(), ice.ice), fits = k => (!any || health.seen[k]) && !(ice.ice && FISH[k].ice === false);
+    now = { lake, grid, year: d.year, health, index, ice, auto, clear: info?.clear, when: auto, fish: pref('spots', {}).fish, marks: [] };
+    if (!FISH[now.fish] || !fits(now.fish)) now.fish = fits('walleye') ? 'walleye' : Object.keys(FISH).filter(fits).sort((a, b) => health.fish[b] - health.fish[a])[0] || 'walleye';
     list(true); }
-  async function list(redo) { if (!now) return; const my = ++turnNo, { lake, grid, rate } = now, W = WHEN[now.when], here = Object.keys(FISH).filter(k => !W.ice || FISH[k].ice !== false), known = here.filter(k => rate[k] > 0).sort((a, b) => rate[b] - rate[a]), other = here.filter(k => !rate[k]);
-    const name = k => opt([k, FISH[k].name]), change = (k, v) => { now[k] = v; now.box = now.whole = null; if (WHEN[now.when].ice && FISH[now.fish].ice === false) now.fish = 'walleye'; keep('spots', { fish: now.fish, when: now.when }); list(true); };
+  async function list(redo) { if (!now) return; const my = ++turnNo, { lake, grid, health } = now, W = WHEN[now.when], here = Object.keys(FISH).filter(k => !W.ice || FISH[k].ice !== false), known = here.filter(k => health.seen[k]).sort((a, b) => health.fish[b] - health.fish[a]), other = here.filter(k => !health.seen[k]);
+    const name = k => opt([k, FISH[k].name]), change = (k, v) => { now[k] = v; if (WHEN[now.when].ice && FISH[now.fish].ice === false) now.fish = 'walleye'; keep('spots', { fish: now.fish }); list(true); };
     const fish = opts(known.length ? [el('optgroup', { label: 'Caught in DNR surveys here' }, ...known.map(name)), other.length && el('optgroup', { label: 'Not in the surveys' }, ...other.map(name))].filter(Boolean) : other.map(name), now.fish, v => change('fish', v), 'Fish');
-    const mode = el('div', { className: 'btns sp-mode' }, ...[[true, 'Ice fishing'], [false, 'Open water']].map(([ice, label]) => { const b = btn(label, () => { if (!!W.ice !== ice) change('when', !!WHEN[today()].ice === ice ? today() : ice ? 'mid' : 'summer'); }); b.setAttribute('aria-pressed', !!W.ice === ice); return b; }));
-    const when = opts(Object.entries(WHEN).filter(([, w]) => !!w.ice === !!W.ice).map(([k, w]) => opt([k, w.label + (k === today() ? ' (now)' : '')])), now.when, v => change('when', v), 'Part of the season');
+    const part = ice => el('optgroup', { label: ice ? 'Ice fishing' : 'Open water' }, ...Object.entries(WHEN).filter(([, w]) => !!w.ice === ice).map(([k, w]) => opt([k, w.label + (k === now.auto ? ' (now)' : '')])));
+    const when = opts(W.ice ? [part(true), part(false)] : [part(false), part(true)], now.when, v => change('when', v), 'Part of the season');
     if (redo) { wipe(); let wind = null;
-      if (!W.ice && now.when === today() && navigator.onLine) { if (now.wind === undefined) { const lakeNow = now, w = await windAt(lake.at).catch(() => null); lakeNow.wind = w; if (my !== turnNo || $('sheet').hidden) return; } wind = now.wind; }
-      const want = { ...wants(now.fish, now.when, now.clear), wind }; now.windUsed = wind; now.better = false;
-      if (now.near) { now.whole ||= rated(SpotMath.find(grid, want)); now.found = rated(SpotMath.find(grid, { ...want, near: { at: now.near.water, m: NEAR } }, 4));
-        // Nothing much close by: add the closest place that is clearly better.
-        const top = now.found.spots[0]?.score || 0; if (top < 45) { const b = now.whole.spots.filter(s => s.score >= top + 10).sort((p, q) => miles(now.near.at, p.at) - miles(now.near.at, q.at))[0]; if (b) { now.found.spots.push({ ...b, far: true }); now.better = true; } }
-        now.ring = new maplibregl.Marker({ element: el('div', { className: 'sp-here' }) }).setLngLat(now.near.at).addTo(map); }
-      else now.found = rated(SpotMath.find(grid, { ...want, box: now.box }));
-      now.marks = now.found.spots.map(mark); }
+      if (!W.ice && now.when === now.auto && navigator.onLine) { if (now.wind === undefined) { const lakeNow = now, w = await windAt(lake.at).catch(() => null); lakeNow.wind = w; if (my !== turnNo || $('sheet').hidden) return; } wind = now.wind; }
+      now.windUsed = wind; now.found = SpotMath.find(grid, { ...wants(now.fish, now.when, now.clear), wind }, 5); now.found.spots.forEach(s => { s.score = SpotMath.score(s.shape, health.fish[now.fish]); }); now.marks = now.found.spots.map(mark); colorSafe(); }
     now.marks.forEach(m => m.getElement().classList.remove('on'));
     const f = FISH[now.fish], { spots, range, shifted } = now.found, lure = window.Lures?.has(now.fish) ? Lures.view(now.fish, { ice: !!W.ice, date: midDate(now.when) }) : null, w = now.windUsed;
-    const view = () => { const b = map.getBounds(); now.box = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]; list(true); };
-    const row = (s, i) => el('button', { className: 'sp-row', onclick: () => showSpot(i) }, el('b', { textContent: i + 1 }), el('span', {}, title(s), now.near ? el('small', { className: 'sp-way', textContent: (s.far ? 'Closest better spot: ' : '') + fromHere(s) }) : null, el('small', { textContent: why(s) })), el('em', { className: 'sp-score', ariaLabel: `Score ${s.score} out of 100` }, String(s.score), el('small', { textContent: scoreWord(s.score) })));
-    const close = spots.filter(s => !s.far), whole = () => btn('Whole lake', () => { now.near = now.box = null; list(true); }), nearMe = () => btn('Near me', () => { if (!fix) { if (startGps()) say('Looking for GPS. Try again in a moment.', 6000); return; } goNear(fix.at, true); });
-    const intro = now.near ? (now.near.gps ? 'Best places in the water closest to you.' : 'Best places within a quarter mile of where you tapped.') + (now.better ? ' Nothing close by stands out, so the closest better spot is listed too.' : !close.length ? ' Nothing here suits this fish. Tap another part of the lake.' : close[0].score < 45 ? ' Nothing close by stands out.' : '') : 'Tap anywhere on the lake to see the best places near there.';
-    now.view = mode;
-    show(() => [...head(lake), el('p', { className: 'mute', textContent: `${f.name}, ${W.label.toLowerCase()}. ${now.near ? now.better ? 'Nothing close by stands out.' : 'Near ' + (now.near.gps ? 'you.' : 'where you tapped.') : 'Tap the lake for spots near there.'}` }), W.ice && el('p', { className: 'mute sp-safe', textContent: 'This app can’t tell if ice is safe. Check it yourself.' }), ...(spots.length ? spots.slice(0, 3).map(row) : [el('p', { textContent: 'Nothing stands out for this fish here.' })])],
-      ...head(lake), mode, el('div', { className: 'sp-pick' }, fish, when),
-      W.ice && iceNote(), el('p', { textContent: intro }), el('div', { className: 'btns' }, nearMe(), now.near ? whole() : null),
-      shifted && spots.length ? el('p', { textContent: `This lake is shallower than ${f.name.toLowerCase()} usually like at this time, so these are around its deepest water.` }) : !spots.length && !now.near ? el('p', { textContent: 'Nothing stands out for this fish ' + (now.box ? 'in this part of the lake.' : 'here.') }) : null,
+    const row = (s, i) => el('button', { className: 'sp-row', onclick: () => showSpot(i) }, el('b', { textContent: i + 1 }), el('span', {}, title(s), el('small', { textContent: why(s) })), el('em', { className: 'sp-score', ariaLabel: `Score ${s.score} out of 100` }, String(s.score), el('small', { textContent: scoreWord(s.score) })));
+    // The same number Find a lake sorts by. Worked out here only when the lake isn't in that list.
+    const whole = now.index?.score(lake.dow, now.fish, now.when) || SpotData.lakeScore(spots.map(s => s.score)), auto = now.when === now.auto, key = 'Green is the best of this lake, red is the worst.';
+    const all = btn('Color every lake', () => { everywhere(!layers.fishheat); all.setAttribute('aria-pressed', !!layers.fishheat); }); all.setAttribute('aria-pressed', !!layers.fishheat);
+    now.view = fish;
+    show(() => [...head(lake), el('p', { className: 'mute', textContent: `${f.name}, ${W.label.toLowerCase()}. Greenest water is best.` }), W.ice && el('p', { className: 'mute sp-safe', textContent: 'This app can’t tell if ice is safe. Check it yourself.' }), ...(spots.length ? spots.slice(0, 3).map(row) : [el('p', { textContent: 'Nothing stands out for this fish here.' })])],
+      ...head(lake), el('div', { className: 'sp-pick' }, fish, when), el('p', { className: 'mute', textContent: auto ? now.ice.text : `You picked ${W.label.toLowerCase()}. ${now.ice.text}` }),
+      W.ice && iceNote(), el('p', {}, el('b', { textContent: `Lake score ${whole}, ${scoreWord(whole)}. ` }), key + ' Find the part you like and head for the greenest water there.'),
+      shifted && spots.length ? el('p', { textContent: `This lake is shallower than ${f.name.toLowerCase()} usually like at this time, so the best areas are around its deepest water.` }) : null,
+      spots.length ? el('h3', { textContent: 'Best spots' }) : el('p', { textContent: 'Nothing stands out for this fish here.' }),
       ...spots.map(row), rough() && el('p', { className: 'mute', textContent: rough() }),
       el('p', { className: 'sp-tip', textContent: (shifted ? '' : `At this time, look around ${Math.round(range[1])} to ${ft(range[2])} deep. `) + (W.ice ? f.tipIce : f.tip) }), w && w.mph >= 6 && el('p', { className: 'mute', textContent: `Wind now: ${Math.round(w.mph)} mph from the ${compass(w.from)}.` }),
       lure && el('details', {}, el('summary', { textContent: 'What to use' }), lure),
-      el('div', { className: 'btns' }, grid.acres > 3000 && !now.near ? btn(now.box ? 'Whole lake' : 'Only the area on screen', () => { if (now.box) { now.box = null; list(true); } else view(); }) : null, btn('Clear spots', clear)),
-      el('p', { className: 'mute', textContent: 'Spot scores run 0 to 100 on the same scale for every lake. They combine the shape of the bottom with how this fish did in the DNR’s nets. They don’t change with the weather. For that, see When.' }),
+      el('div', { className: 'btns' }, all, btn('Find a lake', () => App.findLake()), btn('Clear colors', () => { everywhere(false); clear(); })),
+      el('p', { className: 'mute', textContent: 'Colors compare places within one lake. Scores run 0 to 100 on the same scale for every lake, from the shape of the bottom and how this fish did in the DNR’s nets. Neither changes with the weather. For that, see When.' }),
       el('p', { className: 'mute', textContent: `These are educated guesses from the shape of the lake bottom and the usual habits of ${f.name.toLowerCase()}. The DNR’s surveys show what lives in the lake, not where it was caught.${now.year ? ` The depth map dates from ${now.year}, so check depths when you get there.` : ''}` }),
       el('p', { className: 'mute' }, 'Seasons and limits differ by fish and lake. ', el('a', { href: 'https://www.dnr.state.mn.us/regulations/fishing/index.html', target: '_blank', rel: 'noopener', textContent: 'DNR fishing rules' })));
-    if (redo) frame([...spots.map(s => s.at), ...(now.near ? [now.near.at] : [])]); }
+    if (redo && !now.framed) fit(); }
+  // Shows the whole lake in the room the panel leaves. When the panel is slid up or down it fits again, unless the map was moved by hand.
+  function fit() { const g = now.grid; now.framed = true; frame([g.at(2 * g.W + 2), g.at((g.H - 2) * g.W - 3)]); }
+  map.on('movestart', e => { if (e.originalEvent && now) now.moved = true; });
+  let sized; new ResizeObserver(() => { clearTimeout(sized); sized = setTimeout(() => { if (now?.framed && !now.moved && now.view?.tagName === 'SELECT' && now.view.isConnected && !$('sheet').hidden) fit(); }, 300); }).observe($('sheet'));
 
+  function openHere() { if (now?.found) return list(); const m = map.getCenter(), c = map.project(m); let lake = App.lakeAt?.(c, [m.lng, m.lat]);
+    // Otherwise the biggest colored lake on screen.
+    if (!lake) { const f = rendered({ layers: ['fishlakes-f'] }).filter(f => shown.has(f.properties.dow)).sort((a, b) => b.properties.acres - a.properties.acres)[0]; if (f) lake = App.lakeItem(f.properties, [m.lng, m.lat]); }
+    if (lake) start(lake); else say('Zoom in and tap a lake, then tap Where.', 7000); }
   App.lakeTab({ id: 'spots', label: 'Where', order: 20, run: lake => now?.found && now.lake.dow === lake.dow ? list() : start(lake) });
   App.tool({ id: 'bSpots', label: 'Fish spots', order: 36, icon: '<path d="M12 21s6-6.200 6-11a6 6 0 0 0-12 0c0 4.800 6 11 6 11z"/><path d="M8.500 10c1.800-2.200 4-2.200 5.500 0l1.500-1v2l-1.500-1c-1.500 2.200-3.700 2.200-5.500 0z"/>',
-    run: () => { if (now?.found) return list(); const m = map.getCenter(), c = map.project(m), lake = App.lakeAt?.(c, [m.lng, m.lat]); if (lake) start(lake); else say('Zoom in and tap a lake, then tap Where.', 7000); } });
+    run: openHere });
 }

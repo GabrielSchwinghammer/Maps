@@ -20,6 +20,7 @@ A feature is one file in `features/`, plus one line in `files.js`. You should no
 | `App.layer({id, label, sub, color, fill, on, order, needs, sources, layers, data, show})` | Adds a row to Layers and remembers on/off. `sources` and `layers` are MapLibre ones; give a layer `before: 'trails-c'` to place it under another (left out, it goes under the depth numbers and owner names). `data: {srcs, z, min}` loads ArcGIS sources in map squares, like those in config.js, and makes them part of offline downloads; its source is named after `id`. `show()` runs when the layer is on at start and each time it is switched on. |
 | `App.on('ready', fn)` | The map can take sources and layers. Runs at once if it already can. |
 | `App.on('fix', fn)` | Each GPS position: `{at: [lng, lat], acc, mph, heading, t}`. `acc` is metres; `mph` and `heading` can be null. |
+| `App.on('layers', fn)` | A layer was switched on or off. |
 | `App.on('hide', fn)`, `App.on('online', fn)` | The app went to the background; signal came back. |
 | `App.tap(order, fn)` | Map taps, lowest order first. `fn({at, point, box, event})` returns true if it used the tap. Built in: trails and roads 100, lakes 150, property 200, depth 300, land 400. Use 10 while a mode such as measuring is active, 50 for your own map items. |
 | `App.action(kind, fn)` | Adds a button to a details sheet. `kind` is `pin`, `parcel`, `line` (trail or road), `track`, `lake` (a button), `lakeinfo` (a section in the lake's Rules tab, same item as `lake`) or `land` (a section on a state land sheet; the item is `{at, place}`). `fn(item)` returns an element or null. `item.at` is `[lng, lat]`; pins and tracks are the saved record itself (a track has `segs`, no `at`), the others have `feature`. |
@@ -54,10 +55,17 @@ list and the map colors work with no signal. A new kind of land needs a source t
 what "Huntable only" shows, and its lists need a yearly check. Keep the
 rules text general and link to the DNR: hunting rules change and differ between places.
 
-Where to fish (`features/spots.js`): each fish's depths and favorite kinds of places, by season, are in `FISH`. The places
-themselves are worked out from the DNR's depth lines in `features/spots-math.js`, which has no page code and runs in Node.
-Each spot's 0 to 100 score is on one scale for every lake and leaves out the weather, which is the When tab's score; keep the two apart.
-They are rules of thumb, so keep the wording that way, and never suggest that ice is safe. Fish ids match `features/lures.js`.
+Best fishing areas (`features/spots.js`): the Where tab and the layer of the same name color lakes from green (best on that lake) to red
+(worst). Each fish's depths and favorite kinds of places, by season, are in `features/spots-data.js`. The places are rated from the DNR's depth
+lines in `features/spots-math.js`. Neither has page code, so both run in Node. Spot and lake scores are 0 to 100 on one scale for every
+lake and leave out the weather, which is the When tab's score; keep the two apart. They are rules of thumb, so keep the wording that way,
+and never suggest that ice is safe. Fish ids match `features/lures.js`.
+
+Find a lake (`features/lake-finder.js`) reads `data/lakes.json`, which `scripts/lake-scores.js` makes. Run that script after changing
+`spots-data.js` or `spots-math.js`, and about once a year for new surveys. `App.lakeItem({dow, name, acres, county}, at).open('spots')` opens a lake.
+
+Ice or open water: `await App.ice(at, dow)` gives `{ice, text}` from the DNR's reported freeze-over and ice-out dates. It is about which
+fishing to suggest, never about safety. Nobody publishes ice thickness. Spring runs are in `features/spring-runs.js`.
 
 Seasons and limits (`features/rules.js`, dates in `features/rules-data.js`): these are legal rules. Each set has a last day and
 is hidden after it. Update fishing every March 1 and hunting every August from the DNR pages named at the top of

@@ -9,6 +9,7 @@
     quiet: [22, 5],                 // no alerts from 10 PM to 5 AM
     leadMinutes: 90,                // how far ahead of a prime window to alert
     ice: ['12-01', '04-20'],        // calendar guess at ice season. It says nothing about whether ice is safe.
+    frozen: null,                   // the app sets this from the DNR's ice dates; the alert job leaves it alone
     pushKey: 'BAAGJJd7MAcWOb-ZsX4ORT8YOInvCJikc7GOw3XgHAY1uWqIvg1L-ltO67FmUNc1s120JStaPxNgNbxobZYjpGU',   // public half of the alert key; the private half is a GitHub secret
   };
   const H = 3600e3, MIN = 60e3;
@@ -18,7 +19,7 @@
   const local = (t, o) => new Date(t).toLocaleString('en-US', { timeZone: F.tz, ...o });
   const hourOf = t => +local(t, { hour: 'numeric', hourCycle: 'h23' });
   const clock = t => local(t, { hour: 'numeric', minute: '2-digit' }).replace(':00', '');
-  const iceSeason = t => { const p = new Intl.DateTimeFormat('en-US', { timeZone: F.tz, month: '2-digit', day: '2-digit' }).formatToParts(t), g = k => p.find(x => x.type === k).value, d = g('month') + '-' + g('day'); return d >= F.ice[0] || d <= F.ice[1]; };
+  const iceSeason = t => { if (F.frozen != null) return F.frozen; const p = new Intl.DateTimeFormat('en-US', { timeZone: F.tz, month: '2-digit', day: '2-digit' }).formatToParts(t), g = k => p.find(x => x.type === k).value, d = g('month') + '-' + g('day'); return d >= F.ice[0] || d <= F.ice[1]; };
 
   // Moon overhead or underfoot (major) and moonrise or moonset (minor), found by stepping through its altitude.
   function moonEvents(from, to) { const out = [], step = 10 * MIN, alt = t => SunCalc.getMoonPosition(new Date(t), F.lat, F.lon).altitude;
@@ -54,7 +55,7 @@
   const trend = h => h.d3 <= -3 ? 'falling rapidly' : h.d3 <= -1.6 ? 'falling' : h.d3 <= -0.6 ? 'falling slowly' : h.d3 < 0.6 ? 'steady' : 'rising';
   const word = s => s >= F.prime ? 'Prime' : s >= F.good ? 'Good' : s >= 45 ? 'Fair' : 'Slow';
   // The app can look at another spot. The alert job never calls this, so alerts stay on the place above.
-  const home = { lat: F.lat, lon: F.lon, place: F.place }, setPlace = p => Object.assign(F, home, p);
+  const home = { lat: F.lat, lon: F.lon, place: F.place, frozen: null }, setPlace = p => Object.assign(F, home, p);
   root.FISHING = { ...F, home, setPlace, spot: () => F, url, hours, windows, due, trend, word, clock, local, hourOf, moonEvents, sunEvents };
   if (typeof module === 'object' && module.exports) module.exports = root.FISHING;
 })(typeof window === 'object' ? window : globalThis);

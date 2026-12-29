@@ -36,7 +36,7 @@ window.App = (() => {
   function layer(L) { layers[L.id] ??= L.on !== false; if (L.data) GROUPS[L.id] = L.data; insert(rows, L);
     if (started) { addToMap(L); applyLayers(); if (layers[L.id]) { if (L.show) attempt(L.label, L.show); if (L.data) refresh(); } } }
   const layerRows = () => rows.map(L => { const key = el('i', { className: 'key' + (L.fill ? ' fill' : '') }); key.style.cssText = (L.fill ? 'background:' : 'border-color:') + (L.color || '#17231d');
-    const box = el('input', { type: 'checkbox', checked: layers[L.id], onchange: () => { layers[L.id] = box.checked; keep('layers', layers); applyLayers(); refresh(); if (box.checked && L.show) attempt(L.label, L.show); } });
+    const box = el('input', { type: 'checkbox', checked: layers[L.id], onchange: () => { layers[L.id] = box.checked; keep('layers', layers); applyLayers(); refresh(); emit('layers'); if (box.checked && L.show) attempt(L.label, L.show); } });
     return el('label', { className: 'row' }, key, el('span', {}, L.label, L.sub ? el('small', { textContent: L.sub }) : null), box); });
 
   /* taps, buttons on details sheets, sections in Saved, backup */

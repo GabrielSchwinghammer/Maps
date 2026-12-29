@@ -57,6 +57,8 @@ async function fishPanel(lake) { const my = ++fishTurn, wait = el('p', { textCon
   setPick(); open(...top(), wait);
   // If the panel was closed or replaced while waiting, leave whatever is showing alone.
   const showing = () => my === fishTurn && wait.isConnected && !$('sheet').hidden;
+  // Ice or open water comes from the DNR's ice dates for this lake and its neighbors.
+  const spot = FISHING.spot(), ice = await App.ice([spot.lon, spot.lat], lake?.dow); if (!showing()) return; spot.frozen = ice.ice;
   let got; try { got = await fishForecast(); } catch { if (showing()) open(...top(), el('p', { textContent: 'Couldn’t get the weather. Try again when you have signal.' })); return; }
   if (!showing()) return;
   const F = FISHING, t = Date.now(), all = F.hours(got.data), list = all.filter(h => h.t + 36e5 > t), now = list[0]; if (!now || now.t > t) return open(...top(), el('p', { textContent: 'The saved forecast is too old. Try again when you have signal.' }));
@@ -68,13 +70,13 @@ async function fishPanel(lake) { const my = ++fishTurn, wait = el('p', { textCon
     el('p', {}, el('b', { textContent: !next ? 'No good times soon' : `Next ${next.best.score >= F.prime ? 'prime' : 'good'} time: ` }), next ? `${day(next.start)}, ${next.start <= t ? 'now' : F.clock(next.start)} to ${F.clock(next.end)}` : ''), el('p', { className: 'mute', textContent: `Pressure ${F.trend(now)}, wind ${Math.round(now.wind)} mph` })];
   panel({ brief }, ...top(), el('p', { className: 'fish-now' }, el('b', { textContent: now.score }), ` ${F.word(now.score)} right now`), el('p', { textContent: cap(now.why.slice(0, 4).join(', ')) }),
     got.stale && el('p', { className: 'mute', textContent: `No signal. Using the forecast from ${F.local(got.t, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.` }),
-    scoreChart(list),
+    App.springRuns.now(), scoreChart(list),
     facts([['Pressure', `${now.inHg.toFixed(2)} inHg, ${F.trend(now)}`], ...[3, 12, 24].map(n => { const was = all.find(h => h.t === now.t - n * 36e5), d = was && now.inHg - was.inHg; return [`${n}-hour change`, was && (d > 0 ? '+' : '') + d.toFixed(2) + ' inHg']; }), ['Wind', `${Math.round(now.wind)} mph, gusts ${Math.round(now.gust)}`], ['Air', `${Math.round(now.temp)}°F`], ['Clouds', `${Math.round(now.cloud)}%`]]), barograph(all, t),
     el('h3', { textContent: prime.length || !good.length ? 'Next prime times' : 'No prime times soon. Next good times' }), ...(prime.length ? prime : good.length ? good : [el('p', { className: 'mute', textContent: 'Nothing stands out in the next few days.' })]),
     el('h3', { textContent: 'Alerts' }), el('p', { className: 'mute', textContent: `Alerts are always for ${F.home.place}${fishMode === 'home' && !lake ? '' : ', not the place at the top of this panel'}.` }), alerts,
     el('p', { className: 'mute', style: 'margin-top:14px', textContent: `Scores run 0 to 100 from pressure trend, sunrise and sunset, moon periods, wind and clouds. They’re a rule of thumb, not a promise. ${F.prime} or more is prime.` }),
-    now.ice && el('p', { className: 'mute', textContent: 'This doesn’t check ice. Measure thickness yourself before going out.' }),
-    lake && el('div', { className: 'btns' }, btn('Forecast for another place', () => fishPanel())),
+    now.ice && el('p', { className: 'mute', textContent: `Scored for ice fishing. ${ice.text} That doesn’t mean the ice is safe, so measure thickness yourself.` }),
+    el('div', { className: 'btns' }, btn('Find a lake', () => App.findLake()), lake ? btn('Forecast for another place', () => fishPanel()) : null, App.springRuns.link()),
     el('p', { className: 'mute' }, 'Check DNR season dates and limits. Weather by ', el('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener', textContent: 'Open-Meteo' }), '.')); }
 App.tool({ id: 'bFish', label: 'Fish', title: 'Fishing conditions', bar: true, order: 35, icon: '<path d="M2 12c4-6 11-7 16-1l4-4v10l-4-4c-5 6-12 5-16-1z"/><circle cx="7.5" cy="11" r=".6"/>', run: () => { const lake = fishMode === 'map' && fishLakeHere(); if (lake) lake.open('when'); else fishPanel(); } });
 App.lakeTab({ id: 'when', label: 'When', order: 5, run: fishPanel });

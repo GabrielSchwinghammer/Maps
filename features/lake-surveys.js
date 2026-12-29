@@ -32,9 +32,7 @@
   /* ---------- one survey ---------- */
   const nice = n => +n >= 10 ? String(Math.round(n)) : String(+(+n).toFixed(1)), range = s => (s || '').split('-').map(Number);
   /* ---------- in plain words. Fixed rules on the DNR's numbers, nothing is guessed or written by AI ---------- */
-  // Fish people go after, in the order shown, each with the net that catches it best.
-  const G = 'Standard gill nets', T = 'Standard trap nets', MAIN = { WAE: G, SAR: G, NOP: G, YEP: G, BLC: T, WHC: T, BLG: T, PMK: T, HSF: T, LAT: G, LKW: G, TLC: G, RBT: G, BNT: G, BKT: G, CCF: G, WHB: G, RKB: T, MUE: 0, TME: 0, LMB: 0, SMB: 0 };
-  App.bestNet = code => MAIN[code];   // so spot scores judge a fish by the same net
+  const { NETS: MAIN } = SpotData, G = 'Standard gill nets', T = 'Standard trap nets';   // fish people go after, in the order shown, each with the net that catches it best
   const PLAIN = { up: 'More than usual', same: 'About normal', down: 'Fewer than usual', none: '' };
   const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1], low = n => /^(Chinook)/.test(n) ? n : n.charAt(0).toLowerCase() + n.slice(1);
   function plain(s) { return Object.keys(MAIN).map(code => { const all = s.fish.filter(c => c.species === code); if (!all.length) return null;
@@ -85,6 +83,7 @@
   const nameOf = p => { const n = clean(p.name); return !n ? 'Unnamed lake' : /\blake\b|\(/i.test(n) ? n : n + ' Lake'; };
   // What other features get when they add a button to a lake's panel. App.lakeAt gives the same for a point on the screen.
   const item = (p, at, depth) => ({ open(tab) { const t = tabs.find(t => t.id === tab); if (t.run.own) showLake(p, at, depth, tab, this); else t.run(this); }, at, dow: p.dow, name: nameOf(p), acres: p.acres, county: clean(p.county), surveys: () => load(p.dow) });
+  App.lakeItem = item; App.lakeSurveys = load;
   App.lakeAt = (point, at) => { const l = rendered(point, { layers: ['fishlakes-f'] }).sort((a, b) => a.properties.acres - b.properties.acres)[0]; return l && item(l.properties, at); };
   // Tabs across the lake panel. The one being shown is underlined; the rest are plain. App.lakeTab adds one, and its run(lake) opens a
   // panel that starts with ...App.lakeHead(lake, id).

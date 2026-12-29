@@ -1,11 +1,15 @@
-.spot{width:32px;height:32px;border-radius:50%;border:2.5px solid #fff;background:#0b5c8a;color:#fff;font-weight:700;font-size:15px;padding:0;box-shadow:0 1px 5px #000a}
+.spot{width:25px;height:25px;border-radius:50%;border:2px solid #fff;background:#17231d;color:#fff;font-weight:700;font-size:13px;padding:0;box-shadow:0 1px 5px #000a}
 .spot::after{content:"";position:absolute;inset:-9px;border-radius:50%}.spot.on{background:var(--hi);color:var(--ink);border-color:var(--ink);z-index:2}
-.sp-mode{margin-bottom:4px}.sp-mode .b{flex:1}.sp-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sp-pick .fs-pick{min-width:0}
+.sp-pick{clear:right;display:grid;grid-template-columns:1fr 1fr;gap:10px}.sp-pick .fs-pick{min-width:0}
 .sp-ice{background:#fff3c4;border-left:4px solid #c98a00;padding:9px 12px;border-radius:6px;font-size:15px}
 .sp-row{display:flex;gap:12px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:11px 0;align-items:flex-start}
-.sp-row>b{flex:none;width:28px;height:28px;border-radius:50%;background:#0b5c8a;color:#fff;display:grid;place-items:center;font-size:14px}.sp-row span{font-weight:600}.sp-row small{display:block;font-weight:400;color:var(--mute);font-size:14px;margin-top:2px}
+.sp-row>b{flex:none;width:28px;height:28px;border-radius:50%;background:#17231d;color:#fff;display:grid;place-items:center;font-size:14px}.sp-row span{font-weight:600}.sp-row small{display:block;font-weight:400;color:var(--mute);font-size:14px;margin-top:2px}
 .sp-tip{border-top:1px solid var(--line);padding-top:11px}
 /* Short panel: just the names, so the best three fit. The reasons show when it is swiped up. */
 #sheetBrief .sp-row{padding:5px 0;align-items:center;min-height:40px}#sheetBrief .sp-row small{display:none}#sheetBrief .sp-safe{color:var(--ink);font-weight:600}
-.sp-score{flex:none;margin-left:auto;font-style:normal;font-size:22px;font-weight:700;line-height:1.1;text-align:center;font-variant-numeric:tabular-nums}.sp-row .sp-score small{font-size:13px;margin:0}.sp-row .sp-way{color:var(--ink);font-weight:600}
-.sp-rate{margin:2px 0 6px}.sp-rate b{font-size:20px}.sp-here{width:22px;height:22px;border-radius:50%;border:4px solid var(--hi);box-shadow:0 0 0 2px #17231d,inset 0 0 0 2px #17231d;pointer-events:none}
+.sp-score{flex:none;margin-left:auto;font-style:normal;font-size:22px;font-weight:700;line-height:1.1;text-align:center;font-variant-numeric:tabular-nums}.sp-row .sp-score small{font-size:13px;margin:0}
+.sp-rate{margin:2px 0 6px}.sp-rate b{font-size:20px}
+.heat-key{position:fixed;left:10px;top:calc(12px + env(safe-area-inset-top));background:var(--panel);border:0;border-radius:10px;padding:7px 12px;min-height:44px;text-align:left;font-size:14px;line-height:1.25;box-shadow:0 1px 6px #0007}.heat-key b{display:block}
+.heat-key span{display:flex;align-items:center;gap:7px;font-size:13px}.heat-key i{width:84px;height:9px;border-radius:5px;background:linear-gradient(90deg,#be201c,#ec7422 30%,#fad63c 55%,#80c43e 78%,#088038)}
+.here:not([hidden])~.heat-key{top:calc(96px + env(safe-area-inset-top))}
+.lf-dot{width:auto;min-width:30px;height:26px;border-radius:13px;border:2px solid #fff;color:#fff;font-weight:700;font-size:14px;padding:0 6px;box-shadow:0 1px 4px #000a}
