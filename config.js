@@ -14,18 +14,21 @@ window.CONFIG = {
 
   // Sharper aerial photos used once the satellite map is zoomed in, from the state's image server.
   // Later layers draw over earlier ones: 1 ft statewide (summer 2023), then 9 in Beltrami County (spring 2023).
-  // bbox keeps it to the area around Cass, Beltrami and Hubbard; outside it the normal satellite map shows.
+  // Outside Minnesota the normal satellite map shows.
   closeup: { url: 'https://imageserver.gisdata.mn.gov/cgi-bin/wmsll', layers: 'fsa2023,belt23',
-    bbox: [-95.7, 46.1, -93.7, 48.6], fromZoom: 15 },
+    bbox: [-97.3, 43.4, -89.4, 49.5], fromZoom: 15 },
 
   // Property data. bbox = [west, south, east, north]; a source is only asked inside its box.
   // map() turns each county's own column names into one common set.
   parcels: [
-    { id: 'state', name: 'Cass and other state-file counties', bbox: [-97.3, 43.4, -89.4, 49.5],
+    { id: 'state', name: 'the state property file', bbox: [-97.3, 43.4, -89.4, 49.5],
       url: GDRS + 'us_mn_state_mngeo/plan_parcels_open/FeatureServer/0',
-      fields: 'objectid,county_pin,co_name,owner_name,owner_more,anumber,st_pre_dir,st_name,st_pos_typ,st_pos_dir,own_add_l1,own_add_l2,own_add_l3,acres_poly,acres_deed,emv_land,emv_bldg,emv_total,tax_year,sale_date,sale_value,useclass1,abb_legal,section,township,range',
-      map: p => ({ id: 's' + p.objectid, pin: p.county_pin, county: p.co_name, owner: p.owner_name, owner2: p.owner_more,
-        addr: [p.anumber, p.st_pre_dir, p.st_name, p.st_pos_typ, p.st_pos_dir], mail: [p.own_add_l1, p.own_add_l2, p.own_add_l3],
+      rev: 2,   // raise when fields or map() change, so phones replace what they saved with the old ones
+      fields: 'objectid,county_pin,co_name,owner_name,owner_more,tax_name,tax_add_l1,tax_add_l2,tax_add_l3,anumber,st_pre_dir,st_name,st_pos_typ,st_pos_dir,own_add_l1,own_add_l2,own_add_l3,acres_poly,acres_deed,emv_land,emv_bldg,emv_total,tax_year,sale_date,sale_value,useclass1,abb_legal,section,township,range',
+      map: p => ({ id: 's' + p.objectid, pin: p.county_pin, county: p.co_name, ...(has(p.owner_name) ? { owner: p.owner_name, owner2: p.owner_more, mail: [p.own_add_l1, p.own_add_l2, p.own_add_l3] }
+          // Some counties leave the owner blank and only list who gets the tax bill.
+          : { owner: p.tax_name, taxpayer: has(p.tax_name), mail: [p.tax_add_l1, p.tax_add_l2, p.tax_add_l3] }),
+        addr: [p.anumber, p.st_pre_dir, p.st_name, p.st_pos_typ, p.st_pos_dir],
         acres: p.acres_deed || p.acres_poly, land: p.emv_land, bldg: p.emv_bldg, total: p.emv_total, year: p.tax_year,
         saleDate: p.sale_date, sale: p.sale_value, use: p.useclass1, legal: p.abb_legal, str: [p.section, p.township, p.range] }) },
     { id: 'hubbard', name: 'Hubbard County', bbox: [-95.2, 46.78, -94.6, 47.43],
@@ -43,6 +46,15 @@ window.CONFIG = {
         acres: p.ACRES_DEED || p.ACRES_POLY, land: p.EMV_LAND, bldg: p.EMV_BLDG, total: p.EMV_TTL, year: p.PARCEL_YR,
         saleDate: p.SALE_DATE, sale: p.SALE_VALUE, use: p.USE1_DESC, legal: p.LEGAL_DESC, str: [p.SECTION, p.TOWNSHIP, p.RANGE] }) },
   ],
+
+  // Gaps in the property data, checked against the state file 2026-12-29. Used to explain blank areas.
+  // To add a county: give it an entry in parcels above and take it off the list here.
+  counties: {
+    noLines: ['Blue Earth', 'Brown', 'Cottonwood', 'Faribault', 'Freeborn', 'Goodhue', 'Kanabec', 'Kandiyohi', 'Kittson', 'Le Sueur', 'Lincoln', 'Mahnomen', 'Martin',
+      'Meeker', 'Nicollet', 'Nobles', 'Pine', 'Redwood', 'Rock', 'Roseau', 'Sibley', 'Swift', 'Todd', 'Wadena', 'Watonwan'],
+    noNames: ['Fillmore', 'Houston', 'Norman', 'Rice', 'Stearns', 'Waseca'],
+    dense: ['Hennepin', 'Ramsey'], denseZoom: 14.3,   // wait until closer in before loading lots here
+  },
 
   trails: [
     { id: 'ohv', url: GDRS + 'us_mn_state_dnr/trans_ohv_trails_mn/FeatureServer/0', fields: '*',
@@ -74,6 +86,7 @@ window.CONFIG = {
       map: p => ({ id: 'd' + p.objectid, d: Math.abs(+p.abs_depth), lake: p.lake_name }) },
   ],
 };
+function has(v) { return !!String(v ?? '').trim(); }
 function dates(v, d) { return v ? v + (d && d !== '01/01-12/31' ? ' ' + d : '') : null; }
 // The DNR marks an allowed use with an X.
 function yes(v) { return /^[xy]/i.test(v || '') ? 'Yes' : v; }

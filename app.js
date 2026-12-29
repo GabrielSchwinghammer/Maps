@@ -28,7 +28,7 @@ maplibregl.addProtocol('saved', async (p, ac) => ({ data: await tile(p.url.repla
 // Close-up photos: the state server cuts any square we ask for. 512 px per square keeps them sharp on phone screens.
 const CLOSE = CONFIG.closeup, CLOSE_Z = [CLOSE.fromZoom + 1, 18];
 function closeUrl(z, x, y) { const R = 20037508.342789, s = 2 * R / 2 ** z, b = [x * s - R, R - (y + 1) * s, (x + 1) * s - R, R - y * s].map(n => n.toFixed(3));
-  return `${CLOSE.url}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${CLOSE.layers}&STYLES=&CRS=EPSG:3857&BBOX=${b}&WIDTH=512&HEIGHT=512&FORMAT=image/jpeg`; }
+  return `${CLOSE.url}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${CLOSE.layers}&STYLES=&CRS=EPSG:3857&BBOX=${b}&WIDTH=512&HEIGHT=512&FORMAT=${COUNTIES.covers(cellBox([z, x, y])) === 'all' ? 'image/jpeg' : 'image/png&TRANSPARENT=TRUE'}`; }   // see-through past the state line
 maplibregl.addProtocol('closeup', async (p, ac) => ({ data: await tile(closeUrl(...p.url.replace('closeup://', '').split('/').map(Number)), ac.signal) }));
 
 /* ---------- small helpers ---------- */
@@ -78,14 +78,14 @@ async function cell(src, c, force) { const key = src.id + '/' + c.join('/');
   if (!force && mem.has(key)) return mem.get(key); if (pending.has(key)) return pending.get(key);
   if (!force && failed.get(key) > Date.now()) return null;
   const job = (async () => { const old = await get('cells', key).catch(() => null);
-    if (old && (!navigator.onLine || Date.now() - old.t < CONFIG.refreshDays * DAY)) { mem.set(key, old.f); return old.f; }
+    if (old && (!navigator.onLine || (Date.now() - old.t < CONFIG.refreshDays * DAY && old.rev === src.rev))) { mem.set(key, old.f); return old.f; }
     try { const f = (await download(src, cellBox(c))).filter(x => x.geometry).map(x => ({ type: 'Feature', geometry: x.geometry, properties: src.map(x.properties) }));
-      mem.set(key, f); failed.delete(key); await put('cells', key, { t: Date.now(), f }).catch(() => say('Phone storage is full. New map data is not being saved.')); return f;
+      mem.set(key, f); failed.delete(key); await put('cells', key, { t: Date.now(), rev: src.rev, f }).catch(() => say('Phone storage is full. New map data is not being saved.')); return f;
     } catch (e) { if (old) { mem.set(key, old.f); return old.f; } failed.set(key, Date.now() + 30000); throw e; } })().finally(() => pending.delete(key));
   pending.set(key, job); return job; }
 
 const seen = { parcels: new Map() };
-function finish(group, f) { const p = f.properties; if (group === 'parcels') { p.owner = clean(p.owner); p.lbl = p.owner || 'No owner listed'; f.box ||= boxOf(f.geometry); } return f; }
+function finish(group, f) { const p = f.properties; if (group === 'parcels') { p.owner = clean(p.owner); p.lbl = p.owner || (CONFIG.counties.noNames.includes(clean(p.county)) ? '' : 'No owner listed'); f.box ||= boxOf(f.geometry); } return f; }
 function boxOf(g) { let b = [180, 90, -180, -90]; (function w(a) { if (typeof a[0] === 'number') { b = [Math.min(b[0], a[0]), Math.min(b[1], a[1]), Math.max(b[2], a[0]), Math.max(b[3], a[1])]; } else a.forEach(w); })(g.coordinates); return b; }
 
 // Hand a layer new data only after its last batch has finished drawing; swapping mid-draw breaks taps.
@@ -94,11 +94,18 @@ function setData(id, data) { const q = queue[id] ||= { busy: false, next: null }
   const s = map.getSource(id), t0 = Date.now(); s.setData(data);
   const wait = () => { if (!map.isSourceLoaded(id) && Date.now() - t0 < 4000) return setTimeout(wait, 60); q.busy = false; if (q.next) { const n = q.next; q.next = null; setData(id, n); } }; setTimeout(wait, 60); }
 
+// Explain blank areas once each time the map moves into a county with no property lines or no names.
+const noLines = at => { const c = COUNTIES.at(at); return CONFIG.counties.noLines.includes(c) ? c : ''; };
+// Minneapolis and St. Paul have so many small lots that a phone struggles with a whole screen of them zoomed out.
+const minFor = g => g === 'parcels' && CONFIG.counties.dense.includes(COUNTIES.at(map.getCenter().toArray())) ? CONFIG.counties.denseZoom : GROUPS[g].min;
+let gapSeen; function gapNote() { if (!layers.parcels) return ''; const m = map.getCenter(), at = [m.lng, m.lat], c = COUNTIES.at(at); if (c === gapSeen) return ''; gapSeen = c;
+  return noLines(at) ? `${c} County’s property lines aren’t in the state’s free data.` : CONFIG.counties.noNames.includes(c) ? `${c} County shares property lines but not owner names.` : ''; }
+
 let turn = 0;
 async function refresh() { const my = ++turn, b = map.getBounds(), box = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], bad = new Set(); let waiting = 0;
-  const tell = () => { if (my !== turn) return; if (waiting) say('Loading map data…', 0); else if (bad.size) say(navigator.onLine ? 'Couldn’t reach ' + [...bad].join(', ') + '. Move the map to try again.' : 'No signal. This area isn’t saved: ' + [...bad].join(', ') + '.', 8000); else if (layers.parcels && map.getZoom() < GROUPS.parcels.min) say('Zoom in to see property lines', 2500); else say(''); };
+  const tell = () => { if (my !== turn) return; if (waiting) say('Loading map data…', 0); else if (bad.size) say(navigator.onLine ? 'Couldn’t reach ' + [...bad].join(', ') + '. Move the map to try again.' : 'No signal. This area isn’t saved: ' + [...bad].join(', ') + '.', 8000); else if (layers.parcels && map.getZoom() < minFor('parcels')) say('Zoom in to see property lines', 2500); else say(gapNote(), 8000); };
   const labels = { ohv: 'DNR trails', fstrail: 'Forest Service trails', sfr: 'state forest roads', fsr: 'national forest roads', padus: 'public land' };
-  await Promise.all(Object.entries(GROUPS).map(async ([g, G]) => { const src = map.getSource(g); if (!src || !layers[g] || map.getZoom() < G.min) return;
+  await Promise.all(Object.entries(GROUPS).map(async ([g, G]) => { const src = map.getSource(g); if (!src || !layers[g] || map.getZoom() < minFor(g)) return;
     const got = new Map(); let last = 0;
     const paint = () => { if (my !== turn) return; last = Date.now(); if (g === 'parcels') { seen.parcels = got; } setData(g, { type: 'FeatureCollection', features: [...got.values()] }); };
     await Promise.all(cellsFor(box, G.z).flatMap(c => G.srcs.filter(s => !s.bbox || hits(s.bbox, cellBox(c))).map(async s => { waiting++; tell();
@@ -130,7 +137,7 @@ const map = new maplibregl.Map({ container: 'map', center: ui.center, zoom: ui.z
     { id: 'acc', type: 'fill', source: 'acc', paint: { 'fill-color': '#1467d8', 'fill-opacity': 0.15 } },
     { id: 'track', type: 'line', source: 'track', paint: { 'line-color': '#ff4fa3', 'line-width': 4 }, layout: { 'line-cap': 'round', 'line-join': 'round' } },
     { id: 'depth-n', type: 'symbol', source: 'depth', minzoom: 12, filter: ['>', ['get', 'd'], 0], layout: { 'symbol-placement': 'line', 'symbol-spacing': 220, 'icon-image': ['concat', 'd|', ['to-string', ['get', 'd']]], 'icon-rotation-alignment': 'viewport', ...text() } },
-    { id: 'owners', type: 'symbol', source: 'parcels', minzoom: 14.5, layout: { 'icon-image': ['concat', 'o|', ['get', 'lbl']], ...text() } } ] } });
+    { id: 'owners', type: 'symbol', source: 'parcels', minzoom: 14.5, filter: ['!=', ['get', 'lbl'], ''], layout: { 'icon-image': ['concat', 'o|', ['get', 'lbl']], ...text() } } ] } });
 window.map = map;
 map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: 'MnGeo, MN DNR, Beltrami and Hubbard counties, US Forest Service, PAD-US' }), 'bottom-left');
 map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-left');
@@ -164,7 +171,7 @@ const directions = ([x, y]) => el('a', { className: 'b', href: IOS ? `https://ma
 
 const parcelAt = pt => { for (const f of seen.parcels.values()) { const b = f.box; if (pt[0] >= b[0] && pt[0] <= b[2] && pt[1] >= b[1] && pt[1] <= b[3] && inside(pt, f.geometry)) return f; } };
 function showParcel(f, pt) { const p = f.properties; setPick(f);
-  open(el('h2', { textContent: p.lbl }), clean(p.owner2) && el('p', { textContent: clean(p.owner2) }), el('p', { className: 'mute', textContent: join([p.acres > 0 && (+p.acres).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' acres', clean(p.county) + ' County'], ', ') }),
+  open(el('h2', { textContent: p.lbl || 'Owner not shared' }), !p.lbl && el('p', { textContent: `${clean(p.county)} County leaves owner names out of the state’s free data.` }), p.taxpayer && el('p', { className: 'mute', textContent: 'Taxpayer. This county doesn’t list the owner here, and it’s usually the same person.' }), clean(p.owner2) && el('p', { textContent: clean(p.owner2) }), el('p', { className: 'mute', textContent: join([p.acres > 0 && (+p.acres).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' acres', clean(p.county) + ' County'], ', ') }),
     facts([['Property address', join(p.addr)], ['Mailing address', join(p.mail, ', ')], ['Parcel ID', p.pin], [`Est. value${p.year > 0 ? ' ' + p.year : ''}`, money(p.total)], ['Land', money(p.land)], ['Buildings', money(p.bldg)], ['Last sale', join([money(p.sale), day(p.saleDate)], ', ')], ['Use', p.use], ['Sec-Twp-Rng', join(p.str, '-')], ['Legal', p.legal]]),
     el('div', { className: 'btns' }, ...App.actions('parcel', { at: pt, feature: f }), directions(pt)),
     el('p', { className: 'mute', textContent: 'From county tax records. Lines are approximate, not a survey.' })); }
@@ -181,6 +188,9 @@ App.tap(300, ({ box }) => { const dep = layers.depth && rendered(box, { layers: 
   open(el('h2', { textContent: dep.properties.d + ' ft' }), el('p', { textContent: clean(dep.properties.lake) + ' Lake depth contour' }), el('p', { className: 'mute', textContent: 'From DNR lake surveys. Water levels change, so don’t navigate by this alone.' })); return true; });
 App.tap(400, ({ point }) => { const land = layers.land && rendered(point, { layers: ['land'] })[0]; if (!land) return false; const p = land.properties;
   open(el('h2', { textContent: clean(p.name) || 'Public or protected land' }), facts([['Managed by', MANAGER[p.mt] || p.mt], ['Agency', p.manager], ['Public access', ACCESS[p.access] || p.access]])); return true; });
+
+App.tap(450, ({ at }) => { const c = layers.parcels && map.getZoom() >= 13 && noLines(at); if (!c) return false;
+  open(el('h2', { textContent: c + ' County' }), el('p', { textContent: 'Property lines and owner names for this county aren’t in the state’s free data, so they don’t show here yet.' })); return true; });
 
 /* ---------- layers panel ---------- */
 App.layer({ id: 'parcels', order: 10, label: 'Property lines', sub: 'Zoom in to see them', color: '#d9b400', layers: ['parcels', 'parcels-hit'] });
@@ -226,9 +236,9 @@ let hereF, hereBusy, hereAgain;
 async function whereAmI() { if (!fix) return; if (hereBusy) { hereAgain = true; return; } hereBusy = true;
   try { const at = fix.at, c = [14, tx2(at[0], 14), ty2(at[1], 14)]; let miss = false; hereF = null;
     for (const s of CONFIG.parcels) { if (hereF || !hits(s.bbox, [...at, ...at])) continue; const f = await cell(s, c).catch(() => null); if (!f) { miss = true; continue; } hereF = f.find(x => { finish('parcels', x); const b = x.box; return at[0] >= b[0] && at[0] <= b[2] && at[1] >= b[1] && at[1] <= b[3] && inside(at, x.geometry); }); }
-    const p = hereF?.properties; $('here').hidden = false;
-    $('hereName').textContent = p ? p.lbl : miss ? 'Property data not loaded' : 'No parcel here';
-    $('hereSub').textContent = p ? join([p.acres > 0 && (+p.acres).toFixed(1) + ' acres', fix.acc > 15 && `GPS within ${Math.round(fix.acc * 3.281)} ft`], ', ') : miss ? 'Needs signal, or save this area ahead of time' : 'Likely a road or water';
+    const p = hereF?.properties, gap = noLines(at); $('here').hidden = false;
+    $('hereName').textContent = p ? p.lbl || 'Owner not shared' : gap ? gap + ' County' : miss ? 'Property data not loaded' : 'No parcel here';
+    $('hereSub').textContent = p ? join([p.acres > 0 && (+p.acres).toFixed(1) + ' acres', fix.acc > 15 && `GPS within ${Math.round(fix.acc * 3.281)} ft`], ', ') : gap ? 'No free property lines here' : miss ? 'Needs signal, or save this area ahead of time' : 'Likely a road or water';
   } finally { hereBusy = false; if (hereAgain) { hereAgain = false; whereAmI(); } } }
 $('here').onclick = () => hereF && showParcel(hereF, fix.at);
 

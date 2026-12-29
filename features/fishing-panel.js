@@ -1,6 +1,14 @@
 /* The Fish button and its panel. Uses the helpers in app.js and the scoring in fishing.js. */
-async function fishForecast() { const old = pref('fish', {}); if (old.data && Date.now() - old.t < 30 * 60e3) return old;
-  try { const r = await fetch(FISHING.url(), { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('HTTP ' + r.status); const data = await r.json(); FISHING.hours(data); const now = { t: Date.now(), data }; keep('fish', now); return now; }
+// Where the forecast is for: Cass Lake unless another spot was picked. Remembered on this phone.
+let fishAt = pref('fishAt', {}); FISHING.setPlace(fishAt.lat ? fishAt : {});
+function fishPlace(p) { fishAt = p; keep('fishAt', p); FISHING.setPlace(p); fishPanel(); }
+function fishName(at, extra) { const c = COUNTIES.at(at); return join([extra, c && c + ' County'], ', ') || 'Outside Minnesota'; }
+function fishPicks() { const spot = (lon, lat, place) => fishPlace({ lat: +lat.toFixed(3), lon: +lon.toFixed(3), place });
+  return el('div', { className: 'btns' }, btn('Cass Lake', () => fishPlace({})),
+    btn('Where I am', () => { if (!fix) { startGps(); return say('Looking for GPS. Try again in a moment.'); } spot(...fix.at, fishName(fix.at, 'Where you were')); }),
+    btn('Middle of map', () => { const m = map.getCenter(), c = map.project(m), near = rendered([[c.x - 60, c.y - 60], [c.x + 60, c.y + 60]], { layers: ['depth'] })[0]; spot(m.lng, m.lat, fishName([m.lng, m.lat], clean(near?.properties.lake) || 'Spot on the map')); })); }
+async function fishForecast() { const where = FISHING.spot().lat + ',' + FISHING.spot().lon, was = pref('fish', {}), old = (was.where || FISHING.home.lat + ',' + FISHING.home.lon) === where ? was : {}; if (old.data && Date.now() - old.t < 30 * 60e3) return old;
+  try { const r = await fetch(FISHING.url(), { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('HTTP ' + r.status); const data = await r.json(); FISHING.hours(data); const now = { t: Date.now(), data, where }; keep('fish', now); return now; }
   catch (e) { if (old.data) return { ...old, stale: true }; throw e; } }
 // Phone alerts: the browser makes a private code for this phone, which goes into the alert job's PUSH_SUBSCRIPTIONS secret once.
 async function fishAlerts(box) { const note = t => el('p', { className: 'mute', textContent: t }), reg = await navigator.serviceWorker?.getRegistration();
@@ -29,18 +37,18 @@ let fishTurn = 0;
 async function fishPanel() { const my = ++fishTurn, title = el('h2', { textContent: 'Fishing conditions' }), wait = el('p', { textContent: 'Checking the weather…' }); setPick(); open(title, wait);
   // If the panel was closed or replaced while waiting, leave whatever is showing alone.
   const showing = () => my === fishTurn && wait.isConnected && !$('sheet').hidden;
-  let got; try { got = await fishForecast(); } catch { if (showing()) open(title, el('p', { textContent: 'Couldn’t get the weather. Try again when you have signal.' })); return; }
+  let got; try { got = await fishForecast(); } catch { if (showing()) open(title, el('p', { textContent: 'Couldn’t get the weather. Try again when you have signal.' }), fishPicks()); return; }
   if (!showing()) return;
   const F = FISHING, t = Date.now(), all = F.hours(got.data), list = all.filter(h => h.t + 36e5 > t), now = list[0]; if (!now || now.t > t) return open(title, el('p', { textContent: 'The saved forecast is too old. Try again when you have signal.' }));
   const cap = s => s && s[0].toUpperCase() + s.slice(1), day = x => { const d = F.local(x, { weekday: 'long' }); return d === F.local(t, { weekday: 'long' }) ? 'Today' : d === F.local(t + DAY, { weekday: 'long' }) ? 'Tomorrow' : d; };
   const win = (min, max) => F.windows(list, min).slice(0, max).map(w => el('div', { className: 'row' }, el('span', {}, `${day(w.start)}, ${w.start <= t ? 'now' : F.clock(w.start)} to ${F.clock(w.end)}`, el('small', { textContent: cap(w.best.why.slice(0, 3).join(', ')) })), el('b', { textContent: w.best.score })));
   const prime = win(F.prime, 5), good = prime.length ? [] : win(F.good, 4);
   const alerts = el('div'); fishAlerts(alerts);
-  open(title, el('p', { className: 'mute', textContent: F.place }), el('p', { className: 'fish-now' }, el('b', { textContent: now.score }), ` ${F.word(now.score)} right now`), el('p', { textContent: cap(now.why.slice(0, 4).join(', ')) }),
+  open(title, el('p', { className: 'mute', textContent: F.spot().place }), fishPicks(), el('p', { className: 'fish-now' }, el('b', { textContent: now.score }), ` ${F.word(now.score)} right now`), el('p', { textContent: cap(now.why.slice(0, 4).join(', ')) }),
     got.stale && el('p', { className: 'mute', textContent: `No signal. Using the forecast from ${F.local(got.t, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.` }),
     facts([['Pressure', `${now.inHg.toFixed(2)} inHg, ${F.trend(now)}`], ...[3, 12, 24].map(n => { const was = all.find(h => h.t === now.t - n * 36e5), d = was && now.inHg - was.inHg; return [`${n}-hour change`, was && (d > 0 ? '+' : '') + d.toFixed(2) + ' inHg']; }), ['Wind', `${Math.round(now.wind)} mph, gusts ${Math.round(now.gust)}`], ['Air', `${Math.round(now.temp)}°F`], ['Clouds', `${Math.round(now.cloud)}%`]]), barograph(all, t),
     el('h3', { textContent: prime.length || !good.length ? 'Next prime times' : 'No prime times soon. Next good times' }), ...(prime.length ? prime : good.length ? good : [el('p', { className: 'mute', textContent: 'Nothing stands out in the next few days.' })]),
-    el('h3', { textContent: 'Alerts' }), alerts,
+    el('h3', { textContent: 'Alerts' }), el('p', { className: 'mute', textContent: `Alerts are always for ${F.home.place}.` }), alerts,
     el('p', { className: 'mute', style: 'margin-top:14px', textContent: `Scores run 0 to 100 from pressure trend, sunrise and sunset, moon periods, wind and clouds. They’re a rule of thumb, not a promise. ${F.prime} or more is prime.` }),
     now.ice && el('p', { className: 'mute', textContent: 'This doesn’t check ice. Measure thickness yourself before going out.' }),
     el('p', { className: 'mute' }, 'Check DNR season dates and limits. Weather by ', el('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener', textContent: 'Open-Meteo' }), '.')); }

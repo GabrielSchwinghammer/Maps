@@ -53,6 +53,8 @@
   const due = (list, now) => awakeAt(now) ? windows(list).find(w => w.start - now <= F.leadMinutes * MIN && w.end - now >= 30 * MIN) : undefined;
   const trend = h => h.d3 <= -3 ? 'falling rapidly' : h.d3 <= -1.6 ? 'falling' : h.d3 <= -0.6 ? 'falling slowly' : h.d3 < 0.6 ? 'steady' : 'rising';
   const word = s => s >= F.prime ? 'Prime' : s >= F.good ? 'Good' : s >= 45 ? 'Fair' : 'Slow';
-  root.FISHING = { ...F, url, hours, windows, due, trend, word, clock, local, hourOf, moonEvents, sunEvents };
+  // The app can look at another spot. The alert job never calls this, so alerts stay on the place above.
+  const home = { lat: F.lat, lon: F.lon, place: F.place }, setPlace = p => Object.assign(F, home, p);
+  root.FISHING = { ...F, home, setPlace, spot: () => F, url, hours, windows, due, trend, word, clock, local, hourOf, moonEvents, sunEvents };
   if (typeof module === 'object' && module.exports) module.exports = root.FISHING;
 })(typeof window === 'object' ? window : globalThis);
