@@ -21,12 +21,13 @@ function drawPin(p) { marks.get(p.id)?.remove(); const e = el('button', { classN
   e.onclick = ev => { ev.stopPropagation(); if (window.mapTool) window.mapTool.tap(p.at, p); else showPin(p); }; marks.set(p.id, new maplibregl.Marker({ element: e, anchor: 'bottom' }).setLngLat(p.at).addTo(map)); }
 async function loadPins() { (await all('pins')).forEach(drawPin); }
 async function savePin(p) { try { await put('pins', p.id, p); drawPin(p); return true; } catch { say('Couldn’t save the pin. Phone storage may be full.'); return false; } }
-function showPin(p) { open(el('h2', { textContent: p.name }), el('p', { textContent: p.note || '', style: 'white-space:pre-wrap' }), el('p', { className: 'mute', textContent: join([`${p.at[1].toFixed(5)}, ${p.at[0].toFixed(5)}`, fix && distance(miles(fix.at, p.at)) + ' from you'], ' · ') }),
-  el('div', { className: 'btns' }, ...App.actions('pin', p), btn('Edit', () => editPin(p)), btn('Move', () => placePin(p)), directions(p.at), btn('Delete', () => deletePin(p), 'del'))); }
+function showPin(p) { const head = () => [el('h2', { textContent: p.name }), p.note && el('p', { className: 'note', textContent: p.note }), el('p', { className: 'mute', textContent: join([`${p.at[1].toFixed(5)}, ${p.at[0].toFixed(5)}`, fix && distance(miles(fix.at, p.at)) + ' from you'], ' · ') })],
+    buttons = () => [...App.actions('pin', p), btn('Edit', () => editPin(p)), btn('Move', () => placePin(p)), directions(p.at)];
+  panel({ brief: () => [...head(), el('div', { className: 'btns' }, ...buttons())] }, ...head(), el('div', { className: 'btns' }, ...buttons(), btn('Delete', () => deletePin(p), 'del'))); }
 async function deletePin(p) { await del('pins', p.id); marks.get(p.id)?.remove(); marks.delete(p.id);
   open(el('h2', { textContent: 'Pin deleted' }), el('div', { className: 'btns' }, btn('Undo', async () => { if (await savePin(p)) shut(); }, 'go'))); }
 function editPin(p, isNew) { const n = el('input', { type: 'text', id: 'pn', value: isNew && p.name === 'Pin' ? '' : p.name, placeholder: 'Deer stand, boat landing…' }), t = el('textarea', { id: 'pt', rows: 3, value: p.note || '' });
-  open(el('h2', { textContent: isNew ? 'Pin saved' : 'Edit pin' }), isNew && el('p', { className: 'mute', textContent: 'Add a name or note, or close this to leave it as is.' }), el('label', { htmlFor: 'pn', textContent: 'Name' }), n, el('label', { htmlFor: 'pt', textContent: 'Note' }), t,
+  panel({ short: false }, el('h2', { textContent: isNew ? 'Pin saved' : 'Edit pin' }), isNew && el('p', { className: 'mute', textContent: 'Add a name or note, or close this to leave it as is.' }), el('label', { htmlFor: 'pn', textContent: 'Name' }), n, el('label', { htmlFor: 'pt', textContent: 'Note' }), t,
     el('div', { className: 'btns' }, btn('Save', async () => { if (await savePin({ ...p, name: n.value.trim() || 'Pin', note: t.value.trim() })) { shut(); say('Pin saved'); } }, 'go'), isNew && btn('Delete', () => deletePin(p), 'del'))); }
 
 /* ---------- placing: the pin stays loose until it is set ---------- */

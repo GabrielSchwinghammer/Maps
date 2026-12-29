@@ -91,8 +91,8 @@ window.CONFIG = {
     ...[['forest', "unit_type IN ('State Forest','Other Forest Land')"], ['units', "unit_type IN ('Scientific and Natural Area','State Park','State Recreation Area','Aquatic Management Area')"]].map(([id, where]) => ({
       id, url: DNR + 'bdry_dnr_managed_areas/FeatureServer/3', simplify: 0.0001,
       where: `${where} AND (administrator IS NULL OR administrator NOT IN ('Private Ownership','Bureau of Indian Affairs','Bureau of Land Management','County','The Nature Conservancy','U.S. Government','U.S. Forest Service','National Park Service'))`,
-      fields: 'objectid,unit_name,unit_type,access_wo_trespass,point_of_contact,web_link1,gis_acres',
-      map: p => ({ k: { 'State Forest': 'forest', 'Other Forest Land': 'other', 'Scientific and Natural Area': 'sna', 'Aquatic Management Area': 'ama' }[p.unit_type] || 'park', name: p.unit_name, unit: p.unit_type, acres: p.gis_acres, blocked: p.access_wo_trespass === 'NO', contact: p.point_of_contact, web: p.web_link1 }) })),
+      fields: 'objectid,unit_name,unit_type,pgrm_project,access_wo_trespass,point_of_contact,web_link1,gis_acres', rev: 2,
+      map: p => ({ k: { 'State Forest': 'forest', 'Other Forest Land': 'other', 'Scientific and Natural Area': 'sna', 'Aquatic Management Area': 'ama' }[p.unit_type] || 'park', name: p.unit_name, unit: p.unit_type, code: p.pgrm_project, acres: p.gis_acres, blocked: p.access_wo_trespass === 'NO', contact: p.point_of_contact, web: p.web_link1 }) })),
     { id: 'wia', url: DNR + 'bdry_dnr_walk_in_access_sites/FeatureServer/0', fields: 'objectid,map_title,acres,usernotes', simplify: 0.0001,
       map: p => ({ k: 'wia', name: p.map_title, acres: p.acres, about: p.usernotes }) },
     // Parts of state parks the law opens to hunting, and WMA parking lots. Extra detail for the places above.
@@ -100,6 +100,8 @@ window.CONFIG = {
       map: p => ({ k: 'open', name: p.unit_name, acres: p.acres, about: p.method }) },
     { id: 'lots', url: DNR + 'struc_dnr_wld_mgmt_areas_pub/FeatureServer/0', where: "facility_subgroup = 'Parking Lot'", fields: 'objectid,bduniqueid',
       map: p => ({ k: 'lot', code: p.bduniqueid }) },
+    // What each aquatic area may be used for. This one is the DNR's own list, not a map layer.
+    { id: 'uses', json: 'https://maps.dnr.state.mn.us/cgi-bin/compass/feature_list.cgi?type=ama', map: a => ({ k: 'uses', code: a.id, uses: a.use_types || [] }) },
   ],
 
   // Depth contours for every lake the DNR has mapped, loaded for the area on screen.

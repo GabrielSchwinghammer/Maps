@@ -31,7 +31,15 @@ The lake panel has tabs. `App.lakeTab({id, label, order, run(lake)})` adds one (
 with `...App.lakeHead(lake, id)` (name, any rules warning, tabs). Only the open tab is marked. Don't give other buttons near tabs the green `go` look.
 `App.lakeAt(point, at)` gives the same for a point on the screen.
 
-Helpers from `app.js`: `open(...elements)`, `shut()`, `el`, `btn`, `facts`, `say`, `get/put/del/all`
+Panels: on phones a panel opens short, over about the bottom third. Swiping up shows all of it, and the size is
+remembered for each button. `open(...elements)` shows a panel whose short size is just its top, so put the most
+useful thing first. `panel({ brief, short, live, id }, ...elements)` says more: `brief` is a function returning the
+elements for the short size (up to about 180 px, `.btns` rows scroll sideways there); `short: false` always opens
+full, for forms and things to read; `live: true` runs `brief` again when the map moves. Call `redrawBrief()` when its
+data changes. `id` names the remembered size and is rarely needed: buttons and map taps set their own. Use
+`sheetEdge()` for the height where the map stops being visible. Wide screens show a side panel, always full.
+
+Helpers from `app.js`: `open(...elements)`, `panel(...)`, `shut()`, `el`, `btn`, `facts`, `say`, `get/put/del/all`
 (phone storage), `pref/keep` (settings), `map`, `fix`, `miles`, `setMode`, `startGps`, `saveFile`.
 
 The trail finder (`features/find-trails.js`) groups every trail in `CONFIG.trails` by name. A new trail
@@ -42,7 +50,8 @@ have no vibration, ask before sharing the compass, and save files through the sh
 this). Ask for permissions straight from a tap.
 
 State land (`features/state-land.js`) reads `CONFIG.stateland`. It downloads the whole state once and keeps it, so the
-list and the map colors work with no signal. A new kind of land needs a source there and an entry in `KINDS`. Keep the
+list and the map colors work with no signal. A new kind of land needs a source there and an entry in `KINDS`. `features/hunt-status.js` decides
+what "Huntable only" shows, and its lists need a yearly check. Keep the
 rules text general and link to the DNR: hunting rules change and differ between places.
 
 Where to fish (`features/spots.js`): each fish's depths and favorite kinds of places, by season, are in `FISH`. The places
