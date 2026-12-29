@@ -78,11 +78,35 @@
       slope: () => `An easy slope at a good depth, from about ${ft(s.least)} to ${ft(s.most)}. Nothing special in its shape, so try it after the others.` }[s.kind]();
     return t + (s.windy ? ' The wind is pushing toward this shore today, which often brings food in.' : ''); }
 
+  /* ---------- the score ---------- */
+  // How good the place is for this fish, 0 to 100, on one scale for every lake: the shape of the bottom and how the fish did in the DNR's nets.
+  // It says nothing about today. That is the Fish score on the When tab.
+  const scoreWord = n => n >= 75 ? 'great' : n >= 60 ? 'good' : n >= 40 ? 'fair' : 'poor';
+  function health(info, seenBefore) { const all = (info?.surveys || []).filter(s => s.fish.length), s = all.find(s => s.standard) || all[0], age = s ? (Date.now() - Date.parse(s.date)) / (365.25 * DAY) : null, out = {};
+    for (const [k, f] of Object.entries(FISH)) { const mine = (s?.fish || []).filter(c => f.codes.split(' ').includes(c.species)), nets = [];
+      // One net per kind of fish, the one that catches it best. Bass and muskie rarely end up in nets, so they count as caught but not rated.
+      for (const code of new Set(mine.map(c => c.species))) { const best = App.bestNet(code), usual = mine.filter(c => c.species === code && /^Standard (gill|trap) nets$/.test(c.gear) && +(c.quartileCount || '').split('-')[1] > 0), c = best !== 0 && (usual.find(c => c.gear === best) || usual[0]), [lo, hi] = c ? c.quartileCount.split('-').map(Number) : [0, 0]; nets.push({ rate: c ? +c.CPUE || 0 : 0, lo, hi }); }
+      const netted = nets.filter(x => x.hi > 0); out[k] = SpotMath.doing(netted.length ? netted : nets.length ? nets : seenBefore[k] ? [{ rate: 0, lo: 1, hi: 2 }] : [], age); }
+    return { fish: out, year: s ? new Date(s.date).getUTCFullYear() : null, old: age > 10 }; }
+  const rough = () => !now.health.year ? 'There’s no DNR fish survey for this lake, so scores are rough.' : now.health.old ? `The last full fish survey was in ${now.health.year}, so scores are less certain.` : '';
+  const rated = found => { found.spots.forEach(s => { s.score = SpotMath.score(s.shape, now.health.fish[now.fish]); }); return found; };
+
+  /* ---------- near one place ---------- */
+  const NEAR = 400;   // metres, about a quarter mile
+  const way = (a, b) => { const k = Math.cos(a[1] * Math.PI / 180); return compass((Math.atan2((b[0] - a[0]) * k, b[1] - a[1]) * 180 / Math.PI + 360) % 360); };
+  const far = mi => mi < .38 ? (Math.max(50, Math.round(mi * 5280 / 50) * 50)).toLocaleString('en-US') + ' ft' : mi.toFixed(1) + ' mi';
+  const fromHere = s => { const d = miles(now.near.at, s.at); return d * 5280 < 60 ? 'Right where you picked' : `${far(d)} ${way(now.near.at, s.at)} of ${now.near.gps ? 'you' : 'where you tapped'}`; };
+  // at is where they tapped or stand. On land, such as at a house, the nearest water within half a mile is used.
+  function goNear(at, gps) { const w = SpotMath.toWater(now.grid, at, gps ? 800 : 60); if (!w) { if (gps) say(`You’re too far from ${now.lake.name} for that. Tap the lake where you’d like to fish.`, 7000); return false; }
+    now.near = { at, water: w, gps }; now.box = null; list(true); return true; }
+  const watching = () => now?.found && now.view?.isConnected && !$('sheet').hidden;
+  App.tap(60, ({ at }) => watching() && goNear(at, false));
+
   /* ---------- on the map ---------- */
   let now = null, turnNo = 0;   // the lake being shown: { lake, grid, year, info, fish, when, found, marks }
-  const wipe = () => { now?.marks.forEach(m => m.remove()); if (now) now.marks = []; };
+  const wipe = () => { now?.marks.forEach(m => m.remove()); now?.ring?.remove(); if (now) { now.marks = []; now.ring = null; } };
   function clear() { wipe(); now = null; turnNo++; shut(); }
-  function mark(s, i) { const e = el('button', { className: 'spot', textContent: i + 1, ariaLabel: `Spot ${i + 1}: ${title(s)}` });
+  function mark(s, i) { const e = el('button', { className: 'spot', textContent: i + 1, ariaLabel: `Spot ${i + 1}: ${title(s)}, score ${s.score}` });
     e.onclick = ev => { ev.stopPropagation(); if (window.mapTool) window.mapTool.tap(s.at); else showSpot(i); }; return new maplibregl.Marker({ element: e }).setLngLat(s.at).addTo(map); }
   // Opens a sheet; where panels have a short size, brief() is what shows there.
   const show = (brief, ...kids) => window.panel ? window.panel({ brief }, ...kids) : open(...kids);
@@ -92,8 +116,9 @@
     map.fitBounds(b, { padding: wide() ? { top: 100, bottom: 60, left: 440, right: 60 } : { top: 45, bottom: covered() + 28, left: 36, right: 60 }, maxZoom: 14.5, duration: 700 }); }
   function showSpot(i) { const s = now.found.spots[i], f = FISH[now.fish], name = `${f.name} spot ${i + 1}, ${now.lake.name}`, pick = n => { now.marks.forEach((m, k) => m.getElement().classList.toggle('on', k === n)); };
     pick(i); setPick(); setMode(watch != null ? 'on' : 'off'); const go = () => window.Guide ? btn('Guide me', () => Guide.to(s.at, name), 'go') : null;
-    show(() => [el('h2', { textContent: `${i + 1}. ${title(s)}` }), el('p', { textContent: why(s) }), el('div', { className: 'btns' }, go(), btn('All spots', () => list()))],
-      el('h2', { textContent: `${i + 1}. ${title(s)}` }), el('p', { className: 'mute', textContent: join([now.lake.name, f.name + ', ' + WHEN[now.when].label.toLowerCase(), fix && distance(miles(fix.at, s.at)) + ' from you'], ' · ') }), el('p', { textContent: why(s) }),
+    const rate = () => el('p', { className: 'sp-rate' }, 'Spot score ', el('b', { textContent: s.score }), ` out of 100, ${scoreWord(s.score)}`), where = now.near && fromHere(s), head = now.view = el('h2', { textContent: `${i + 1}. ${title(s)}` });
+    show(() => [el('h2', { textContent: `${i + 1}. ${title(s)}` }), rate(), el('p', { textContent: where || why(s) }), el('div', { className: 'btns' }, go(), btn('All spots', () => list()))],
+      head, rate(), el('p', { className: 'mute', textContent: join([now.lake.name, f.name + ', ' + WHEN[now.when].label.toLowerCase(), !now.near?.gps && fix && distance(miles(fix.at, s.at)) + ' from you'], ' · ') }), where && el('p', { textContent: where + '.' }), el('p', { textContent: why(s) }), rough() && el('p', { className: 'mute', textContent: rough() }),
       el('div', { className: 'btns' }, go(), btn('Save as pin', () => placePin({ at: s.at, name, note: `${title(s)}. ${WHEN[now.when].label}. Suggested from the depth map.` })), btn('All spots', () => list())),
       s.depth >= 28 && deepNote(), WHEN[now.when].ice && iceNote());
     map.easeTo({ center: s.at, zoom: Math.max(14, map.getZoom()), offset: wide() ? [200, 0] : [0, -Math.round(covered() / 2)] }); }
@@ -112,35 +137,45 @@
     const grid = SpotMath.grid(d.lines); if (!grid) { now = null; body.textContent = d.lines.length ? 'The DNR’s depth map for this lake doesn’t have enough detail to suggest spots.' : 'The DNR hasn’t mapped the depths of this lake, so there’s nothing to suggest spots from.'; return; }
     const saw = new Map(); for (const s of (info?.surveys || []).slice().reverse()) { const r = {}; for (const c of s.fish) r[c.species] = Math.max(r[c.species] || 0, +c.CPUE || 0); for (const k in r) saw.set(k, r[k] || saw.get(k) || .01); }   // the newest catch rate wins
     const rate = Object.fromEntries(Object.entries(FISH).map(([k, f]) => [k, Math.max(0, ...f.codes.split(' ').map(c => saw.get(c) || 0))]));
-    const p = pref('spots', {}); now = { lake, grid, year: d.year, rate, clear: info?.clear, when: today(), fish: p.fish, marks: [] };
+    const p = pref('spots', {}); now = { lake, grid, year: d.year, rate, health: health(info, rate), clear: info?.clear, when: today(), fish: p.fish, marks: [] };
     if (!FISH[now.fish] || (saw.size && !rate[now.fish])) now.fish = rate.walleye || !saw.size ? 'walleye' : Object.keys(FISH).sort((a, b) => rate[b] - rate[a])[0];
     if (WHEN[now.when].ice && FISH[now.fish].ice === false) now.fish = 'walleye';
     list(true); }
   async function list(redo) { if (!now) return; const my = ++turnNo, { lake, grid, rate } = now, W = WHEN[now.when], here = Object.keys(FISH).filter(k => !W.ice || FISH[k].ice !== false), known = here.filter(k => rate[k] > 0).sort((a, b) => rate[b] - rate[a]), other = here.filter(k => !rate[k]);
-    const name = k => opt([k, FISH[k].name]), change = (k, v) => { now[k] = v; now.box = null; if (WHEN[now.when].ice && FISH[now.fish].ice === false) now.fish = 'walleye'; keep('spots', { fish: now.fish, when: now.when }); list(true); };
+    const name = k => opt([k, FISH[k].name]), change = (k, v) => { now[k] = v; now.box = now.whole = null; if (WHEN[now.when].ice && FISH[now.fish].ice === false) now.fish = 'walleye'; keep('spots', { fish: now.fish, when: now.when }); list(true); };
     const fish = opts(known.length ? [el('optgroup', { label: 'Caught in DNR surveys here' }, ...known.map(name)), other.length && el('optgroup', { label: 'Not in the surveys' }, ...other.map(name))].filter(Boolean) : other.map(name), now.fish, v => change('fish', v), 'Fish');
     const mode = el('div', { className: 'btns sp-mode' }, ...[[true, 'Ice fishing'], [false, 'Open water']].map(([ice, label]) => { const b = btn(label, () => { if (!!W.ice !== ice) change('when', !!WHEN[today()].ice === ice ? today() : ice ? 'mid' : 'summer'); }); b.setAttribute('aria-pressed', !!W.ice === ice); return b; }));
     const when = opts(Object.entries(WHEN).filter(([, w]) => !!w.ice === !!W.ice).map(([k, w]) => opt([k, w.label + (k === today() ? ' (now)' : '')])), now.when, v => change('when', v), 'Part of the season');
     if (redo) { wipe(); let wind = null;
       if (!W.ice && now.when === today() && navigator.onLine) { if (now.wind === undefined) { const lakeNow = now, w = await windAt(lake.at).catch(() => null); lakeNow.wind = w; if (my !== turnNo || $('sheet').hidden) return; } wind = now.wind; }
-      now.found = SpotMath.find(grid, { ...wants(now.fish, now.when, now.clear), wind, box: now.box }); now.windUsed = wind; now.marks = now.found.spots.map(mark); }
+      const want = { ...wants(now.fish, now.when, now.clear), wind }; now.windUsed = wind; now.better = false;
+      if (now.near) { now.whole ||= rated(SpotMath.find(grid, want)); now.found = rated(SpotMath.find(grid, { ...want, near: { at: now.near.water, m: NEAR } }, 4));
+        // Nothing much close by: add the closest place that is clearly better.
+        const top = now.found.spots[0]?.score || 0; if (top < 45) { const b = now.whole.spots.filter(s => s.score >= top + 10).sort((p, q) => miles(now.near.at, p.at) - miles(now.near.at, q.at))[0]; if (b) { now.found.spots.push({ ...b, far: true }); now.better = true; } }
+        now.ring = new maplibregl.Marker({ element: el('div', { className: 'sp-here' }) }).setLngLat(now.near.at).addTo(map); }
+      else now.found = rated(SpotMath.find(grid, { ...want, box: now.box }));
+      now.marks = now.found.spots.map(mark); }
     now.marks.forEach(m => m.getElement().classList.remove('on'));
     const f = FISH[now.fish], { spots, range, shifted } = now.found, lure = window.Lures?.has(now.fish) ? Lures.view(now.fish, { ice: !!W.ice, date: midDate(now.when) }) : null, w = now.windUsed;
     const view = () => { const b = map.getBounds(); now.box = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]; list(true); };
-    const row = (s, i) => el('button', { className: 'sp-row', onclick: () => showSpot(i) }, el('b', { textContent: i + 1 }), el('span', {}, title(s), el('small', { textContent: why(s) })));
-    show(() => [...head(lake), el('p', { className: 'mute', textContent: `${f.name}, ${W.label.toLowerCase()}` }), W.ice && el('p', { className: 'mute sp-safe', textContent: 'This app can’t tell if ice is safe. Check it yourself.' }), ...(spots.length ? spots.slice(0, 3).map(row) : [el('p', { textContent: 'Nothing stands out for this fish here.' })])],
+    const row = (s, i) => el('button', { className: 'sp-row', onclick: () => showSpot(i) }, el('b', { textContent: i + 1 }), el('span', {}, title(s), now.near ? el('small', { className: 'sp-way', textContent: (s.far ? 'Closest better spot: ' : '') + fromHere(s) }) : null, el('small', { textContent: why(s) })), el('em', { className: 'sp-score', ariaLabel: `Score ${s.score} out of 100` }, String(s.score), el('small', { textContent: scoreWord(s.score) })));
+    const close = spots.filter(s => !s.far), whole = () => btn('Whole lake', () => { now.near = now.box = null; list(true); }), nearMe = () => btn('Near me', () => { if (!fix) { if (startGps()) say('Looking for GPS. Try again in a moment.', 6000); return; } goNear(fix.at, true); });
+    const intro = now.near ? (now.near.gps ? 'Best places in the water closest to you.' : 'Best places within a quarter mile of where you tapped.') + (now.better ? ' Nothing close by stands out, so the closest better spot is listed too.' : !close.length ? ' Nothing here suits this fish. Tap another part of the lake.' : close[0].score < 45 ? ' Nothing close by stands out.' : '') : 'Tap anywhere on the lake to see the best places near there.';
+    now.view = mode;
+    show(() => [...head(lake), el('p', { className: 'mute', textContent: `${f.name}, ${W.label.toLowerCase()}. ${now.near ? now.better ? 'Nothing close by stands out.' : 'Near ' + (now.near.gps ? 'you.' : 'where you tapped.') : 'Tap the lake for spots near there.'}` }), W.ice && el('p', { className: 'mute sp-safe', textContent: 'This app can’t tell if ice is safe. Check it yourself.' }), ...(spots.length ? spots.slice(0, 3).map(row) : [el('p', { textContent: 'Nothing stands out for this fish here.' })])],
       ...head(lake), mode, el('div', { className: 'sp-pick' }, fish, when),
-      W.ice && iceNote(),
-      spots.length ? el('p', { textContent: shifted ? `This lake is shallower than ${f.name.toLowerCase()} usually like at this time, so these are around its deepest water.` : `Good places to start, mostly ${Math.round(range[1])} to ${ft(range[2])} deep. Tap a number to see it.` }) : el('p', { textContent: 'Nothing stands out for this fish ' + (now.box ? 'in this part of the lake.' : 'here.') }),
-      ...spots.map(row),
-      el('p', { className: 'sp-tip', textContent: W.ice ? f.tipIce : f.tip }), w && w.mph >= 6 && el('p', { className: 'mute', textContent: `Wind now: ${Math.round(w.mph)} mph from the ${compass(w.from)}.` }),
+      W.ice && iceNote(), el('p', { textContent: intro }), el('div', { className: 'btns' }, nearMe(), now.near ? whole() : null),
+      shifted && spots.length ? el('p', { textContent: `This lake is shallower than ${f.name.toLowerCase()} usually like at this time, so these are around its deepest water.` }) : !spots.length && !now.near ? el('p', { textContent: 'Nothing stands out for this fish ' + (now.box ? 'in this part of the lake.' : 'here.') }) : null,
+      ...spots.map(row), rough() && el('p', { className: 'mute', textContent: rough() }),
+      el('p', { className: 'sp-tip', textContent: (shifted ? '' : `At this time, look around ${Math.round(range[1])} to ${ft(range[2])} deep. `) + (W.ice ? f.tipIce : f.tip) }), w && w.mph >= 6 && el('p', { className: 'mute', textContent: `Wind now: ${Math.round(w.mph)} mph from the ${compass(w.from)}.` }),
       lure && el('details', {}, el('summary', { textContent: 'What to use' }), lure),
-      el('div', { className: 'btns' }, grid.acres > 3000 ? btn(now.box ? 'Whole lake' : 'Only the area on screen', () => { if (now.box) { now.box = null; list(true); } else view(); }) : null, btn('Clear spots', clear)),
+      el('div', { className: 'btns' }, grid.acres > 3000 && !now.near ? btn(now.box ? 'Whole lake' : 'Only the area on screen', () => { if (now.box) { now.box = null; list(true); } else view(); }) : null, btn('Clear spots', clear)),
+      el('p', { className: 'mute', textContent: 'Spot scores run 0 to 100 on the same scale for every lake. They combine the shape of the bottom with how this fish did in the DNR’s nets. They don’t change with the weather. For that, see When.' }),
       el('p', { className: 'mute', textContent: `These are educated guesses from the shape of the lake bottom and the usual habits of ${f.name.toLowerCase()}. The DNR’s surveys show what lives in the lake, not where it was caught.${now.year ? ` The depth map dates from ${now.year}, so check depths when you get there.` : ''}` }),
       el('p', { className: 'mute' }, 'Seasons and limits differ by fish and lake. ', el('a', { href: 'https://www.dnr.state.mn.us/regulations/fishing/index.html', target: '_blank', rel: 'noopener', textContent: 'DNR fishing rules' })));
-    if (redo) frame(spots.map(s => s.at)); }
+    if (redo) frame([...spots.map(s => s.at), ...(now.near ? [now.near.at] : [])]); }
 
-  App.lakeTab({ id: 'spots', label: 'Where to fish', order: 20, run: lake => now?.found && now.lake.dow === lake.dow ? list() : start(lake) });
+  App.lakeTab({ id: 'spots', label: 'Where', order: 20, run: lake => now?.found && now.lake.dow === lake.dow ? list() : start(lake) });
   App.tool({ id: 'bSpots', label: 'Fish spots', order: 36, icon: '<path d="M12 21s6-6.200 6-11a6 6 0 0 0-12 0c0 4.800 6 11 6 11z"/><path d="M8.500 10c1.800-2.200 4-2.200 5.500 0l1.500-1v2l-1.500-1c-1.500 2.200-3.700 2.200-5.500 0z"/>',
-    run: () => { if (now?.found) return list(); const m = map.getCenter(), c = map.project(m), lake = App.lakeAt?.(c, [m.lng, m.lat]); if (lake) start(lake); else say('Zoom in and tap a lake, then tap Where to fish.', 7000); } });
+    run: () => { if (now?.found) return list(); const m = map.getCenter(), c = map.project(m), lake = App.lakeAt?.(c, [m.lng, m.lat]); if (lake) start(lake); else say('Zoom in and tap a lake, then tap Where.', 7000); } });
 }

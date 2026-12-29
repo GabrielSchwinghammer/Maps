@@ -27,7 +27,7 @@ A feature is one file in `features/`, plus one line in `files.js`. You should no
 | `App.backup(key, {get, set})` | Adds `key` to Export and Restore. `get()` returns the data, `set(data)` puts it back. A key missing from an old backup is skipped. |
 
 A `lake` item is `{at, dow, name, acres, county, surveys()}`; `dow` is the DNR lake number and `surveys()` gets its fish surveys.
-The lake panel has tabs. `App.lakeTab({id, label, order, run(lake)})` adds one (Fish 10, Where to fish 20, Rules 30); its panel should start
+The lake panel has tabs. `App.lakeTab({id, label, order, run(lake)})` adds one (When 5, Where 20, Fish 25, Rules 30); its panel should start
 with `...App.lakeHead(lake, id)` (name, any rules warning, tabs). Only the open tab is marked. Don't give other buttons near tabs the green `go` look.
 `App.lakeAt(point, at)` gives the same for a point on the screen.
 
@@ -56,6 +56,7 @@ rules text general and link to the DNR: hunting rules change and differ between 
 
 Where to fish (`features/spots.js`): each fish's depths and favorite kinds of places, by season, are in `FISH`. The places
 themselves are worked out from the DNR's depth lines in `features/spots-math.js`, which has no page code and runs in Node.
+Each spot's 0 to 100 score is on one scale for every lake and leaves out the weather, which is the When tab's score; keep the two apart.
 They are rules of thumb, so keep the wording that way, and never suggest that ice is safe. Fish ids match `features/lures.js`.
 
 Seasons and limits (`features/rules.js`, dates in `features/rules-data.js`): these are legal rules. Each set has a last day and

@@ -25,7 +25,7 @@
     for (let q = 0; q < known.length; q++) if (!water[q]) known[q] = 0; else { cells++; if (hit[q]) known[q] = sum[q] / hit[q]; }
     for (const l of lines) deep = Math.max(deep, l.d);
     if (cells < 40) return null;
-    return { W, H, size, at, water, depth: fill(known, W, H), deep, cells, acres: cells * size * size / 4046.86 };
+    return { W, H, size, at, cellAt: ([lon, lat]) => [Math.round(X(lon) - .5), Math.round(Y(lat) - .5)], water, depth: fill(known, W, H), deep, cells, acres: cells * size * size / 4046.86 };
   }
   // Smooth fill between known cells: solve a small copy first, then use it as the starting guess for the full one.
   function fill(known, W, H) { const out = new Float32Array(W * H);
@@ -66,23 +66,25 @@
     return 'slope'; }
 
   /* ---------- picking spots ---------- */
-  // want: { range: [least, best from, best to, most] in feet, like: { hump, point, turn, break, hole, flat, slope: 0 to 1 }, wind: { from: degrees, mph }, box: [west, south, east, north] }
+  // want: { range: [least, best from, best to, most] in feet, like: { hump, point, turn, break, hole, flat, slope: 0 to 1 }, wind: { from: degrees, mph }, box: [west, south, east, north],
+  // near: { at: [lon, lat], m: metres } keeps to one part of the lake }
   function find(g, want, count = 8) { const { W, water, depth } = g; shape(g); let [a, b, c, e] = want.range, shifted = false;
     // Too shallow a lake for the usual depth: look in the deepest part of what there is.
     if (g.deep < b) { shifted = true; e = c = g.deep + 1; b = g.deep * .75; a = g.deep * .5; }
     const fit = d => d < a || d > e ? 0 : d < b ? .35 + .65 * (d - a) / Math.max(.1, b - a) : d <= c ? 1 : .35 + .65 * (e - d) / Math.max(.1, e - c);
-    const step = Math.max(1, Math.round(25 / g.size)), list = []; let area = 0;
-    for (let y = 2; y < g.H - 2; y += step) for (let x = 2; x < W - 2; x += step) { const i = y * W + x; if (!water[i]) continue; if (want.box) { const [X, Y] = g.at(i), B = want.box; if (X < B[0] || X > B[2] || Y < B[1] || Y > B[3]) continue; } area += step * step; const f = fit(depth[i]); if (!f) continue;
+    const step = Math.max(1, Math.round(25 / g.size)), list = []; let area = 0; const N = want.near && g.cellAt(want.near.at), reach = N && want.near.m / g.size;
+    for (let y = 2; y < g.H - 2; y += step) for (let x = 2; x < W - 2; x += step) { const i = y * W + x; if (!water[i]) continue; if (want.box) { const [X, Y] = g.at(i), B = want.box; if (X < B[0] || X > B[2] || Y < B[1] || Y > B[3]) continue; } if (N && Math.hypot(x - N[0], y - N[1]) > reach) continue; area += step * step; const f = fit(depth[i]); if (!f) continue;
       const p = look(g, i), k = kind(p, g.deep), like = want.like[k] ?? .2; let s = f * like;
       s *= 1 + Math.min(.25, p.slope / 40) * (k === 'flat' || k === 'hole' ? 0 : 1);                                // sharper edges first
       if (k === 'hump') s *= 1 + Math.min(.2, p.rise / 100); if (k === 'point') s *= 1 + (.36 - p.up) * .6; if (k === 'hole') s *= 1 + Math.min(.2, p.pocket / 100);
-      if (want.wind && windward(g, i, want.wind)) { s *= 1.15; p.windy = true; }
-      list.push({ ...p, kind: k, score: s }); }
+      const base = s; if (want.wind && windward(g, i, want.wind)) { s *= 1.15; p.windy = true; }
+      list.push({ ...p, kind: k, base, score: s }); }
     // Best first, spread out so they cover the lake, and not all the same kind when others are nearly as good.
-    list.sort((p, q) => q.score - p.score); const gap = Math.max(150, Math.min(2500, Math.sqrt(area) * g.size * .15)) / g.size, out = [], used = {};
+    list.sort((p, q) => q.score - p.score); const gap = N ? Math.max(60, want.near.m * .3) / g.size : Math.max(150, Math.min(2500, Math.sqrt(area) * g.size * .15)) / g.size, out = [], used = {};
     while (out.length < count) { let best, top = 0; for (const p of list) { if (p.score <= top) break; if (out.some(o => Math.hypot(o.x - p.x, o.y - p.y) < gap)) continue; const s = p.score * .88 ** (used[p.kind] || 0); if (s > top) { top = s; best = p; } }
       if (!best || top < .12) break; used[best.kind] = (used[best.kind] || 0) + 1; out.push(best); }
-    return { shifted, range: [a, b, c, e], spots: out.map(p => ({ at: g.at(p.i), kind: p.kind, depth: p.d, top: p.kind === 'hump' ? crest(g, p) : null, around: p.around, most: p.most, least: p.least, slope: p.slope, windy: !!p.windy, score: p.score })) }; }
+    out.sort((p, q) => q.base - p.base);   // strongest first, before any help from today's wind
+    return { shifted, range: [a, b, c, e], spots: out.map(p => ({ at: g.at(p.i), kind: p.kind, depth: p.d, top: p.kind === 'hump' ? crest(g, p) : null, around: p.around, most: p.most, least: p.least, slope: p.slope, windy: !!p.windy, shape: Math.min(1, p.base / 1.6) * (shifted ? .7 : 1) })) }; }
   // The shallowest depth on the same hump.
   function crest(g, p) { const f = shape(g).fromShore, seen = new Set([p.i]), todo = [p.i]; let top = p.d; while (todo.length && seen.size < 20000) { const q = todo.pop(); top = Math.min(top, g.depth[q]); for (const d of [-1, 1, -g.W, g.W]) { const t = q + d; if (g.water[t] && !seen.has(t) && f[t] === p.around && g.depth[t] < p.around - 1) { seen.add(t); todo.push(t); } } } return top; }
   // True on shallow sides the wind is pushing water toward: land close downwind, and a long stretch of open water upwind.
@@ -90,6 +92,20 @@
     const run = (sx, sy, max) => { for (let m = 0; m < max; m += g.size) { const X = Math.round(x + sx * m / g.size), Y = Math.round(y + sy * m / g.size); if (X < 0 || Y < 0 || X >= g.W || Y >= g.H || !g.water[Y * g.W + X]) return m; } return max; };
     return run(-dx, -dy, 300) < 300 && run(dx, dy, 1000) >= 1000; }
 
-  root.SpotMath = { grid, find, look, kind, shape };
+  // The nearest water to a point, such as the lake in front of a house, within `m` metres. Null if there is none.
+  function toWater(g, at, m) { const [cx, cy] = g.cellAt(at), R = Math.ceil(m / g.size); let best = null, d = Infinity;
+    for (let y = Math.max(0, cy - R); y <= Math.min(g.H - 1, cy + R); y++) for (let x = Math.max(0, cx - R); x <= Math.min(g.W - 1, cx + R); x++) { const i = y * g.W + x, h = Math.hypot(x - cx, y - cy); if (g.water[i] && h < d && h <= R) { d = h; best = i; } }
+    return best == null ? null : d < 1.5 ? at : g.at(best); }
+
+  /* ---------- the 0 to 100 score ---------- */
+  // How well a fish is doing in a lake, 0 to 1, from the DNR's nets: its catch against the usual range for similar lakes.
+  // `catches`: [{ rate, lo, hi }] from the newest survey that netted; empty when the fish wasn't caught. `age` in years, or null for no survey.
+  function doing(catches, age) { if (age == null) return .45;
+    const one = ({ rate: n, lo, hi }) => !(hi > 0) ? .5 : n < lo ? .2 + .25 * n / lo : n <= hi ? .45 + .3 * (n - lo) / Math.max(.01, hi - lo) : .75 + .25 * Math.min(1, (n - hi) / hi);
+    const v = catches.length ? Math.max(...catches.map(one)) : .08; return age > 10 && catches.length ? .5 + (v - .5) * .6 : v; }   // an old survey counts for less
+  // Multiplied, so a great shape can't make up for a fish that isn't there, and the reverse. The same scale is used on every lake.
+  const score = (shape, fish) => Math.round(100 * shape ** .8 * fish ** .5);
+
+  root.SpotMath = { toWater, doing, score, grid, find, look, kind, shape };
   if (typeof module === 'object' && module.exports) module.exports = root.SpotMath;
 })(typeof window === 'object' ? window : globalThis);

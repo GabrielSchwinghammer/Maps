@@ -50,25 +50,33 @@ function barograph(all, t) { const F = FISHING, pts = all.filter(h => h.t >= t -
     (svg, n, x, y) => { const path = a => a.map((h, i) => (i ? 'L' : 'M') + x(h.t).toFixed(1) + ' ' + y(h.inHg).toFixed(1)).join(''); svg.append(n('path', { d: path(pts.slice(0, at + 1)), class: 'line' }), n('path', { d: path(pts.slice(at)), class: 'line next' })); return h => h.inHg; },
     h => `${h.inHg.toFixed(2)} inHg, ${F.trend(h)}`); }
 let fishTurn = 0;
-async function fishPanel() { const my = ++fishTurn, title = el('h2', { textContent: 'Fishing conditions' }), wait = el('p', { textContent: 'Checking the weather…' }), bar = fishBar(fishWhere()); fishOpen = title; setPick(); open(title, bar, wait);
+// With a lake, this is the When tab of that lake's panel. Without one, it is the forecast for wherever the location bar says.
+async function fishPanel(lake) { const my = ++fishTurn, wait = el('p', { textContent: 'Checking the weather…' }); let top, bar;
+  if (lake) { FISHING.setPlace({ ...fishRound(lake.at), place: lake.name }); bar = null; top = () => App.lakeHead(lake, 'when'); fishOpen = null; }
+  else { bar = fishBar(fishWhere()); const title = fishOpen = el('h2', { textContent: 'Fishing conditions' }); top = () => [title, bar]; }
+  setPick(); open(...top(), wait);
   // If the panel was closed or replaced while waiting, leave whatever is showing alone.
   const showing = () => my === fishTurn && wait.isConnected && !$('sheet').hidden;
-  let got; try { got = await fishForecast(); } catch { if (showing()) open(title, bar, el('p', { textContent: 'Couldn’t get the weather. Try again when you have signal.' })); return; }
+  let got; try { got = await fishForecast(); } catch { if (showing()) open(...top(), el('p', { textContent: 'Couldn’t get the weather. Try again when you have signal.' })); return; }
   if (!showing()) return;
-  const F = FISHING, t = Date.now(), all = F.hours(got.data), list = all.filter(h => h.t + 36e5 > t), now = list[0]; if (!now || now.t > t) return open(title, bar, el('p', { textContent: 'The saved forecast is too old. Try again when you have signal.' }));
+  const F = FISHING, t = Date.now(), all = F.hours(got.data), list = all.filter(h => h.t + 36e5 > t), now = list[0]; if (!now || now.t > t) return open(...top(), el('p', { textContent: 'The saved forecast is too old. Try again when you have signal.' }));
   const cap = s => s && s[0].toUpperCase() + s.slice(1), day = x => { const d = F.local(x, { weekday: 'long' }); return d === F.local(t, { weekday: 'long' }) ? 'Today' : d === F.local(t + DAY, { weekday: 'long' }) ? 'Tomorrow' : d; };
   const win = (min, max) => F.windows(list, min).slice(0, max).map(w => el('div', { className: 'row' }, el('span', {}, `${day(w.start)}, ${w.start <= t ? 'now' : F.clock(w.start)} to ${F.clock(w.end)}`, el('small', { textContent: cap(w.best.why.slice(0, 3).join(', ')) })), el('b', { textContent: w.best.score })));
   const prime = win(F.prime, 5), good = prime.length ? [] : win(F.good, 4);
   const alerts = el('div'); fishAlerts(alerts);
-  const next = F.windows(list, F.prime)[0] || F.windows(list, F.good)[0], brief = () => [el('p', { className: 'fish-now' }, el('b', { textContent: now.score }), ` ${F.word(now.score)} right now`), el('p', { className: 'mute', textContent: F.spot().place + (got.stale ? `. No signal, forecast from ${F.local(got.t, { weekday: 'short', hour: 'numeric' })}` : '') }),
+  const next = F.windows(list, F.prime)[0] || F.windows(list, F.good)[0], brief = () => [...(lake ? App.lakeHead(lake, 'when') : []), el('p', { className: 'fish-now' }, el('b', { textContent: now.score }), ` ${F.word(now.score)} right now`), el('p', { className: 'mute', textContent: F.spot().place + (got.stale ? `. No signal, forecast from ${F.local(got.t, { weekday: 'short', hour: 'numeric' })}` : '') }),
     el('p', {}, el('b', { textContent: !next ? 'No good times soon' : `Next ${next.best.score >= F.prime ? 'prime' : 'good'} time: ` }), next ? `${day(next.start)}, ${next.start <= t ? 'now' : F.clock(next.start)} to ${F.clock(next.end)}` : ''), el('p', { className: 'mute', textContent: `Pressure ${F.trend(now)}, wind ${Math.round(now.wind)} mph` })];
-  panel({ brief }, title, bar, el('p', { className: 'fish-now' }, el('b', { textContent: now.score }), ` ${F.word(now.score)} right now`), el('p', { textContent: cap(now.why.slice(0, 4).join(', ')) }),
+  panel({ brief }, ...top(), el('p', { className: 'fish-now' }, el('b', { textContent: now.score }), ` ${F.word(now.score)} right now`), el('p', { textContent: cap(now.why.slice(0, 4).join(', ')) }),
     got.stale && el('p', { className: 'mute', textContent: `No signal. Using the forecast from ${F.local(got.t, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.` }),
     scoreChart(list),
     facts([['Pressure', `${now.inHg.toFixed(2)} inHg, ${F.trend(now)}`], ...[3, 12, 24].map(n => { const was = all.find(h => h.t === now.t - n * 36e5), d = was && now.inHg - was.inHg; return [`${n}-hour change`, was && (d > 0 ? '+' : '') + d.toFixed(2) + ' inHg']; }), ['Wind', `${Math.round(now.wind)} mph, gusts ${Math.round(now.gust)}`], ['Air', `${Math.round(now.temp)}°F`], ['Clouds', `${Math.round(now.cloud)}%`]]), barograph(all, t),
     el('h3', { textContent: prime.length || !good.length ? 'Next prime times' : 'No prime times soon. Next good times' }), ...(prime.length ? prime : good.length ? good : [el('p', { className: 'mute', textContent: 'Nothing stands out in the next few days.' })]),
-    el('h3', { textContent: 'Alerts' }), el('p', { className: 'mute', textContent: `Alerts are always for ${F.home.place}${fishMode === 'home' ? '' : ', not the place at the top of this panel'}.` }), alerts,
+    el('h3', { textContent: 'Alerts' }), el('p', { className: 'mute', textContent: `Alerts are always for ${F.home.place}${fishMode === 'home' && !lake ? '' : ', not the place at the top of this panel'}.` }), alerts,
     el('p', { className: 'mute', style: 'margin-top:14px', textContent: `Scores run 0 to 100 from pressure trend, sunrise and sunset, moon periods, wind and clouds. They’re a rule of thumb, not a promise. ${F.prime} or more is prime.` }),
     now.ice && el('p', { className: 'mute', textContent: 'This doesn’t check ice. Measure thickness yourself before going out.' }),
+    lake && el('div', { className: 'btns' }, btn('Forecast for another place', () => fishPanel())),
     el('p', { className: 'mute' }, 'Check DNR season dates and limits. Weather by ', el('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener', textContent: 'Open-Meteo' }), '.')); }
-App.tool({ id: 'bFish', label: 'Fish', title: 'Fishing conditions', bar: true, order: 35, icon: '<path d="M2 12c4-6 11-7 16-1l4-4v10l-4-4c-5 6-12 5-16-1z"/><circle cx="7.5" cy="11" r=".6"/>', run: fishPanel });
+App.tool({ id: 'bFish', label: 'Fish', title: 'Fishing conditions', bar: true, order: 35, icon: '<path d="M2 12c4-6 11-7 16-1l4-4v10l-4-4c-5 6-12 5-16-1z"/><circle cx="7.5" cy="11" r=".6"/>', run: () => { const lake = fishMode === 'map' && fishLakeHere(); if (lake) lake.open('when'); else fishPanel(); } });
+App.lakeTab({ id: 'when', label: 'When', order: 5, run: fishPanel });
+// The lake in the middle of the map, or close to it.
+function fishLakeHere() { const c = map.project(map.getCenter()); for (const r of [0, 35, 70]) for (let a = 0; a < (r ? 8 : 1); a++) { const p = [c.x + r * Math.cos(a * Math.PI / 4), c.y + r * Math.sin(a * Math.PI / 4)], g = map.unproject(p), l = App.lakeAt?.(p, [g.lng, g.lat]); if (l) return l; } }

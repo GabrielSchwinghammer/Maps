@@ -7,3 +7,5 @@
 .sp-tip{border-top:1px solid var(--line);padding-top:11px}
 /* Short panel: just the names, so the best three fit. The reasons show when it is swiped up. */
 #sheetBrief .sp-row{padding:5px 0;align-items:center;min-height:40px}#sheetBrief .sp-row small{display:none}#sheetBrief .sp-safe{color:var(--ink);font-weight:600}
+.sp-score{flex:none;margin-left:auto;font-style:normal;font-size:22px;font-weight:700;line-height:1.1;text-align:center;font-variant-numeric:tabular-nums}.sp-row .sp-score small{font-size:13px;margin:0}.sp-row .sp-way{color:var(--ink);font-weight:600}
+.sp-rate{margin:2px 0 6px}.sp-rate b{font-size:20px}.sp-here{width:22px;height:22px;border-radius:50%;border:4px solid var(--hi);box-shadow:0 0 0 2px #17231d,inset 0 0 0 2px #17231d;pointer-events:none}

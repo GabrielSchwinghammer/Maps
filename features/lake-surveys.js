@@ -34,6 +34,7 @@
   /* ---------- in plain words. Fixed rules on the DNR's numbers, nothing is guessed or written by AI ---------- */
   // Fish people go after, in the order shown, each with the net that catches it best.
   const G = 'Standard gill nets', T = 'Standard trap nets', MAIN = { WAE: G, SAR: G, NOP: G, YEP: G, BLC: T, WHC: T, BLG: T, PMK: T, HSF: T, LAT: G, LKW: G, TLC: G, RBT: G, BNT: G, BKT: G, CCF: G, WHB: G, RKB: T, MUE: 0, TME: 0, LMB: 0, SMB: 0 };
+  App.bestNet = code => MAIN[code];   // so spot scores judge a fish by the same net
   const PLAIN = { up: 'More than usual', same: 'About normal', down: 'Fewer than usual', none: '' };
   const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1], low = n => /^(Chinook)/.test(n) ? n : n.charAt(0).toLowerCase() + n.slice(1);
   function plain(s) { return Object.keys(MAIN).map(code => { const all = s.fish.filter(c => c.species === code); if (!all.length) return null;
@@ -83,7 +84,7 @@
 
   const nameOf = p => { const n = clean(p.name); return !n ? 'Unnamed lake' : /\blake\b|\(/i.test(n) ? n : n + ' Lake'; };
   // What other features get when they add a button to a lake's panel. App.lakeAt gives the same for a point on the screen.
-  const item = (p, at, depth) => ({ open(tab) { showLake(p, at, depth, tab, this); }, at, dow: p.dow, name: nameOf(p), acres: p.acres, county: clean(p.county), surveys: () => load(p.dow) });
+  const item = (p, at, depth) => ({ open(tab) { const t = tabs.find(t => t.id === tab); if (t.run.own) showLake(p, at, depth, tab, this); else t.run(this); }, at, dow: p.dow, name: nameOf(p), acres: p.acres, county: clean(p.county), surveys: () => load(p.dow) });
   App.lakeAt = (point, at) => { const l = rendered(point, { layers: ['fishlakes-f'] }).sort((a, b) => a.properties.acres - b.properties.acres)[0]; return l && item(l.properties, at); };
   // Tabs across the lake panel. The one being shown is underlined; the rest are plain. App.lakeTab adds one, and its run(lake) opens a
   // panel that starts with ...App.lakeHead(lake, id).
@@ -93,8 +94,9 @@
     if (now !== 'rules') { const R = window.Rules, land = R?.reservation?.(lake.at) || '', red = land.startsWith('Red Lake'), tell = own => { warn.textContent = red ? 'Red Lake Reservation: closed or by permission only. See Rules.' : land ? `${land.replace(/ Reservation$/, '')} Reservation${own ? ', and this lake has its own limits' : ''}. See Rules.` : own ? 'This lake has its own limits. See Rules.' : ''; warn.hidden = !warn.textContent; };
       tell(lake.own); if (R?.loadLake && lake.own == null) R.loadLake(String(lake.dow || '')).then(d => { if (d?.special?.length) { lake.own = true; tell(true); } }).catch(() => {}); }
     return [el('h2', { textContent: lake.name }), warn, el('nav', { className: 'fs-tabs', ariaLabel: 'About this lake' }, ...tabs.map(t => { const b = el('button', { textContent: t.label, onclick: () => { if (t.id === now) $('sheet').scrollTop = 0; else t.run(lake); } }); if (t.id === now) b.setAttribute('aria-current', 'page'); return b; }))]; };
-  App.lakeTab({ id: 'fish', label: 'Fish', order: 10, run: lake => lake.open('fish') });
-  App.lakeTab({ id: 'rules', label: 'Rules', order: 30, run: lake => lake.open('rules') });
+  const own = id => Object.assign(lake => lake.open(id), { own: true });   // shown by this file
+  App.lakeTab({ id: 'fish', label: 'Fish', order: 25, run: own('fish') });
+  App.lakeTab({ id: 'rules', label: 'Rules', order: 30, run: own('rules') });
   // Ahead of property (200) and depth lines (300): lake parcels would otherwise take every tap. Both stay one tap away.
   App.tap(150, ({ at, point, box }) => { if (!layers.fishlakes) return false;
     const lake = rendered(point, { layers: ['fishlakes-f'] }).sort((a, b) => a.properties.acres - b.properties.acres)[0]; if (!lake) return false;
