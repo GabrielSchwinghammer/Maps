@@ -127,7 +127,7 @@
     const f = FISH[now.fish], { spots, range, shifted } = now.found, lure = window.Lures?.has(now.fish) ? Lures.view(now.fish, { ice: !!W.ice, date: midDate(now.when) }) : null, w = now.windUsed;
     const view = () => { const b = map.getBounds(); now.box = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]; list(true); };
     const row = (s, i) => el('button', { className: 'sp-row', onclick: () => showSpot(i) }, el('b', { textContent: i + 1 }), el('span', {}, title(s), el('small', { textContent: why(s) })));
-    show(() => [el('h2', { textContent: `${f.name} spots` }), el('p', { className: 'mute', textContent: `${lake.name}, ${W.label.toLowerCase()}` }), ...(spots.length ? spots.slice(0, 3).map(row) : [el('p', { textContent: 'Nothing stands out for this fish here.' })])],
+    show(() => [el('h2', { textContent: `${f.name} spots` }), el('p', { className: 'mute', textContent: `${lake.name}, ${W.label.toLowerCase()}` }), W.ice && el('p', { className: 'mute sp-safe', textContent: 'This app can’t tell if ice is safe. Check it yourself.' }), ...(spots.length ? spots.slice(0, 3).map(row) : [el('p', { textContent: 'Nothing stands out for this fish here.' })])],
       el('h2', { textContent: 'Where to fish' }), el('p', { className: 'mute', textContent: lake.name }), mode, el('div', { className: 'sp-pick' }, fish, when),
       W.ice && iceNote(),
       spots.length ? el('p', { textContent: shifted ? `This lake is shallower than ${f.name.toLowerCase()} usually like at this time, so these are around its deepest water.` : `Good places to start, mostly ${Math.round(range[1])} to ${ft(range[2])} deep. Tap a number to see it.` }) : el('p', { textContent: 'Nothing stands out for this fish ' + (now.box ? 'in this part of the lake.' : 'here.') }),

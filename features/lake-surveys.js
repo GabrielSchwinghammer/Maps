@@ -95,8 +95,8 @@
     const size = [Math.round(p.acres).toLocaleString('en-US') + ' acres', clean(p.county) && clean(p.county) + ' County']; about.textContent = size.filter(Boolean).join(', ');
     // Buttons other features add for this spot, such as state land. The pin button there names the parcel, so the lake has its own.
     const extra = App.actions('parcel', { at, feature: parcel || { properties: {} } }).filter(b => b.textContent !== 'Save as pin');
-    // The short panel shows just the name and the plain summary. Older versions of the panel have no short form.
-    let gist = 'Getting fish surveys…'; const brief = () => [el('h2', { textContent: name }), el('p', { className: 'fs-sum', textContent: gist })], tell = t => { gist = t; if (body.isConnected) window.redrawBrief?.(); }, slide = (...kids) => window.panel ? panel({ brief }, ...kids) : open(...kids);
+    // The short panel shows the name, the plain summary and the main buttons. Older versions of the panel have no short form.
+    let gist = 'Getting fish surveys…'; const brief = () => [el('h2', { textContent: name }), el('p', { className: 'fs-sum', textContent: gist }), el('div', { className: 'btns' }, ...App.actions('lake', item(p, at)), btn('Save as pin', () => placePin({ at, name, note: '' })))], tell = t => { gist = t; if (body.isConnected) window.redrawBrief?.(); }, slide = (...kids) => window.panel ? panel({ brief }, ...kids) : open(...kids);
     setPick(); slide(el('h2', { textContent: name }), about, depth > 0 && el('p', { textContent: `Depth line where you tapped: ${depth} ft` }),
       el('div', { className: 'btns' }, ...App.actions('lake', item(p, at)), parcel ? btn('Property here', () => showParcel(parcel, at)) : null, ...extra, btn('Save as pin', () => placePin({ at, name, note: '' }))), ...App.actions('lakeinfo', item(p, at)), body,
       el('p', {}, el('a', { href: DNR + encodeURIComponent(p.dow), target: '_blank', rel: 'noopener', textContent: 'This lake on the DNR site' })));
