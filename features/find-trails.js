@@ -142,4 +142,6 @@
     if (!trails || missing.length) { if (!trails) body.replaceChildren(el('p', { textContent: 'Getting the trail list. The first time takes a little longer.' })); else draw(); arrived = () => body.isConnected && draw(); await load(); if (!body.isConnected) return; if (!trails) { body.replaceChildren(el('p', { textContent: navigator.onLine ? 'Couldn’t reach the trail servers.' : 'The trail list isn’t saved on this phone yet. Open it once with signal.' }), btn('Try again', finder)); return; } }
     draw(); }
   App.tool({ id: 'bTrails', label: 'Trails', title: 'Find a trail', bar: true, order: 15, icon: '<circle cx="6" cy="19" r="2.500"/><circle cx="18" cy="5" r="2.500"/><path d="M8.500 19H15a3.500 3.500 0 0 0 0-7H9a3.500 3.500 0 0 1 0-7h6.500"/>', run: finder });
+  // Shared with the state land finder.
+  App.find = { frame, nearest, near, joinBox, tidy };
 }

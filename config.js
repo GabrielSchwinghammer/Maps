@@ -1,5 +1,6 @@
 /* Everything you are likely to want to change lives in this file. */
 const GDRS = 'https://enterprise.gisdata.mn.gov/aghost/rest/services/';
+const DNR = GDRS + 'us_mn_state_dnr/';
 const USGS = 'https://basemap.nationalmap.gov/arcgis/rest/services/';
 const USFS = 'https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_MVUM_01/MapServer/';
 
@@ -77,6 +78,28 @@ window.CONFIG = {
       fields: 'OBJECTID,Mang_Type,Mang_Name,Unit_Nm,Loc_Nm,Pub_Access', simplify: 0.00005,
       where: "Mang_Type <> 'TRIB'",   // source draws whole reservations as one shape, which is not ownership
       map: p => ({ id: 'p' + p.OBJECTID, mt: p.Mang_Type, name: p.Unit_Nm || p.Loc_Nm, access: p.Pub_Access, manager: p.Mang_Name }) },
+  ],
+
+  // State land for hunting and exploring, from the DNR. Loaded for the whole state at once and kept on the phone.
+  // k is the type; its name, color and rules text are in features/state-land.js.
+  stateland: [
+    { id: 'wma', url: DNR + 'bdry_dnr_wildlife_mgmt_areas_pub/FeatureServer/0', simplify: 0.0001,
+      fields: 'objectid,uniqueid,name,nearest_town,directions_from_nearest_town,special_restrictions,general_access_notes,comments,is_wildlife_sanctuary,gis_area_acres,deer,bear,moose,small_game,forest_upland_birds,sharptail_grouse,pheasants,waterfowl,turkey,doves',
+      map: p => ({ k: 'wma', name: p.name, acres: p.gis_area_acres, code: p.uniqueid, town: p.nearest_town, way: p.directions_from_nearest_town, access: p.general_access_notes, limits: p.special_restrictions, about: p.comments, refuge: p.is_wildlife_sanctuary === 1,
+        game: Object.entries({ deer: 'Deer', bear: 'Bear', moose: 'Moose', small_game: 'Small game', forest_upland_birds: 'Forest birds', sharptail_grouse: 'Sharp-tailed grouse', pheasants: 'Pheasants', waterfowl: 'Waterfowl', turkey: 'Turkey', doves: 'Doves' }).filter(([c]) => p[c] === 1).map(([, n]) => n) }) },
+    // Units on land the state doesn't own (tribal, federal, county, private) are left out.
+    ...[['forest', "unit_type IN ('State Forest','Other Forest Land')"], ['units', "unit_type IN ('Scientific and Natural Area','State Park','State Recreation Area','Aquatic Management Area')"]].map(([id, where]) => ({
+      id, url: DNR + 'bdry_dnr_managed_areas/FeatureServer/3', simplify: 0.0001,
+      where: `${where} AND (administrator IS NULL OR administrator NOT IN ('Private Ownership','Bureau of Indian Affairs','Bureau of Land Management','County','The Nature Conservancy','U.S. Government','U.S. Forest Service','National Park Service'))`,
+      fields: 'objectid,unit_name,unit_type,access_wo_trespass,point_of_contact,web_link1,gis_acres',
+      map: p => ({ k: { 'State Forest': 'forest', 'Other Forest Land': 'other', 'Scientific and Natural Area': 'sna', 'Aquatic Management Area': 'ama' }[p.unit_type] || 'park', name: p.unit_name, unit: p.unit_type, acres: p.gis_acres, blocked: p.access_wo_trespass === 'NO', contact: p.point_of_contact, web: p.web_link1 }) })),
+    { id: 'wia', url: DNR + 'bdry_dnr_walk_in_access_sites/FeatureServer/0', fields: 'objectid,map_title,acres,usernotes', simplify: 0.0001,
+      map: p => ({ k: 'wia', name: p.map_title, acres: p.acres, about: p.usernotes }) },
+    // Parts of state parks the law opens to hunting, and WMA parking lots. Extra detail for the places above.
+    { id: 'open', url: DNR + 'bdry_dnr_leg_hunting_prk_pub/FeatureServer/0', fields: 'objectid,unit_name,method,acres', simplify: 0.0001,
+      map: p => ({ k: 'open', name: p.unit_name, acres: p.acres, about: p.method }) },
+    { id: 'lots', url: DNR + 'struc_dnr_wld_mgmt_areas_pub/FeatureServer/0', where: "facility_subgroup = 'Parking Lot'", fields: 'objectid,bduniqueid',
+      map: p => ({ k: 'lot', code: p.bduniqueid }) },
   ],
 
   // Depth contours for every lake the DNR has mapped, loaded for the area on screen.

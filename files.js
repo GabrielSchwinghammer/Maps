@@ -8,7 +8,7 @@ self.APP_FILES = {
     'vendor/maplibre-gl.js', 'config.js', 'registry.js', 'features/counties.js', 'app.js',
     'features/iphone.js', 'features/pins.js', 'features/measure.js',
     'features/tracks.js', 'features/navigate-math.js', 'features/navigate.js',
-    'features/find-trails.js',
+    'features/find-trails.js', 'features/state-land.js',
     'vendor/suncalc.js', 'fishing.js', 'features/fishing-panel.js',
   ],
   other: ['manifest.webmanifest', 'icon-192.png', 'icon-512.png'],

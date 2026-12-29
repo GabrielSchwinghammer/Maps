@@ -16,7 +16,7 @@ A feature is one file in `features/`, plus one line in `files.js`. You should no
 
 | Call | What it does |
 |---|---|
-| `App.tool({id, label, icon, order, bar, run})` | Adds a button and returns it. It goes in the More menu, which scrolls. `bar: true` asks for the bottom bar, which holds six plus More (all taken). `icon` is the inside of a 24x24 SVG. |
+| `App.tool({id, label, icon, order, bar, run})` | Adds a button and returns it. It goes in the More menu, which scrolls. `bar: true` asks for the bottom bar, which holds seven plus More (all taken). `icon` is the inside of a 24x24 SVG. |
 | `App.layer({id, label, sub, color, fill, on, order, needs, sources, layers, data, show})` | Adds a row to Layers and remembers on/off. `sources` and `layers` are MapLibre ones; give a layer `before: 'trails-c'` to place it under another (left out, it goes under the depth numbers and owner names). `data: {srcs, z, min}` loads ArcGIS sources in map squares, like those in config.js, and makes them part of offline downloads; its source is named after `id`. `show()` runs when the layer is on at start and each time it is switched on. |
 | `App.on('ready', fn)` | The map can take sources and layers. Runs at once if it already can. |
 | `App.on('fix', fn)` | Each GPS position: `{at: [lng, lat], acc, mph, heading, t}`. `acc` is metres; `mph` and `heading` can be null. |
@@ -35,6 +35,10 @@ source there shows up in the list by itself; add its box to `AREA` and its colum
 iPhone: `IOS` is true on iPhones and iPads, and `isInstalled()` says if the app was opened from its icon. iPhones
 have no vibration, ask before sharing the compass, and save files through the share sheet (`saveFile` does
 this). Ask for permissions straight from a tap.
+
+State land (`features/state-land.js`) reads `CONFIG.stateland`. It downloads the whole state once and keeps it, so the
+list and the map colors work with no signal. A new kind of land needs a source there and an entry in `KINDS`. Keep the
+rules text general and link to the DNR: hunting rules change and differ between places.
 
 Rules that protect saved data: keep the database name `northwoods`, its version and its four
 stores. Add optional fields to pins and tracks; never rename or remove one. Keep the backup's
