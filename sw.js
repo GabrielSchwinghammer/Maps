@@ -14,6 +14,9 @@ self.addEventListener('fetch',e=>{
     try{return await Promise.race([net,new Promise((_,n)=>setTimeout(n,4000))])}catch{return (await saved())||net}})());
 });
 // Fishing alerts, sent by the scheduled job in .github/workflows/fishing-alerts.yml.
+const ALERT={icon:'icon-192.png',vibrate:[400,200,400,200,400],silent:false};
 self.addEventListener('push',e=>{let m={};try{m=e.data.json()}catch{}
-  e.waitUntil(self.registration.showNotification(m.title||'Fishing alert',{body:m.body||'Open the app to see conditions.',tag:m.tag,icon:'icon-192.png'}))});
+  e.waitUntil(self.registration.showNotification(m.title||'Fishing alert',{...ALERT,body:m.body||'Open the app to see conditions.',tag:m.tag||'fishing',renotify:true}))});
 self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(self.clients.matchAll({type:'window'}).then(w=>w[0]?w[0].focus():self.clients.openWindow('./')))});
+// The panel's Test buzz button. It goes through here so it behaves exactly like a real alert.
+self.addEventListener('message',e=>{if(e.data==='test-alert')e.waitUntil(self.registration.showNotification('Test fishing alert',{...ALERT,body:'Real alerts will look and feel like this.',tag:'fishing-test',renotify:true}))});
