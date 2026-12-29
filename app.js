@@ -4,12 +4,17 @@ if (!window.App && !sessionStorage.getItem('reloaded')) { sessionStorage.setItem
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(k => k != null)); return n; };
 const DAY = 864e5;
+// iPhones and iPads (which call themselves Macs) need a few things done differently, whichever browser they use.
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 /* ---------- storage: IndexedDB for data, Cache API for map images ---------- */
-const dbp = new Promise((ok, no) => { const r = indexedDB.open('northwoods', 1);
+const openDb = () => new Promise((ok, no) => { const r = indexedDB.open('northwoods', 1);
   r.onupgradeneeded = () => ['cells', 'pins', 'tracks', 'kv'].forEach(s => r.result.createObjectStore(s));
   r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-const tx = async (s, mode, fn) => { const db = await dbp; return new Promise((ok, no) => { const t = db.transaction(s, mode), q = fn(t.objectStore(s)); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error); }); };
+let dbp = openDb();
+const txOnce = async (s, mode, fn) => { const db = await dbp; return new Promise((ok, no) => { const t = db.transaction(s, mode), q = fn(t.objectStore(s)); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error); }); };
+// iPhones can drop the storage connection while the app is in the background. Open it again and retry once.
+const tx = (...a) => { const used = dbp; return txOnce(...a).catch(e => { if (!['InvalidStateError', 'UnknownError'].includes(e?.name)) throw e; if (dbp === used) { used.then(d => d.close()).catch(() => {}); dbp = openDb(); } return txOnce(...a); }); };
 const get = (s, k) => tx(s, 'readonly', o => o.get(k)), put = (s, k, v) => tx(s, 'readwrite', o => o.put(v, k)), del = (s, k) => tx(s, 'readwrite', o => o.delete(k)), all = s => tx(s, 'readonly', o => o.getAll());
 
 const tileCache = 'caches' in window ? caches.open('tiles').catch(() => null) : Promise.resolve(null);
@@ -30,7 +35,10 @@ maplibregl.addProtocol('closeup', async (p, ac) => ({ data: await tile(closeUrl(
 const clean = v => v == null || v === false ? '' : String(v).replace(/\s+/g, ' ').trim();
 const join = (a, s = ' ') => (a || []).map(clean).filter(Boolean).join(s);
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-function saveFile(name, data, type) { const a = el('a', { href: URL.createObjectURL(new Blob([data], { type })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+async function saveFile(name, data, type) {
+  // From an iPhone's Home Screen a plain download can open a page with no way back, so use the share sheet (Save to Files, Messages…).
+  if (IOS) { const files = [new File([data], name, { type })]; if (navigator.canShare?.({ files })) try { return await navigator.share({ files }); } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = el('a', { href: URL.createObjectURL(new Blob([data], { type })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 const money = v => +v > 0 ? '$' + Math.round(v).toLocaleString('en-US') : '';
 const day = v => { if (!v) return ''; const d = typeof v === 'number' ? new Date(v) : new Date(clean(v)); return isNaN(d) ? clean(v) : d.toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' }); };
 const miles = (a, b) => { const r = Math.PI / 180, h = Math.sin((b[1] - a[1]) * r / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin((b[0] - a[0]) * r / 2) ** 2; return 7917.5 * Math.asin(Math.sqrt(h)); };
@@ -152,7 +160,7 @@ function shut() { $('sheet').hidden = true; setPick(); }
 $('close').onclick = shut; addEventListener('keydown', e => e.key === 'Escape' && shut());
 const btn = (t, fn, cls = '') => el('button', { className: 'b ' + cls, textContent: t, onclick: fn });
 const facts = rows => { const d = el('dl'); rows.forEach(([k, v]) => { v = clean(v); if (v && v !== '0') d.append(el('dt', { textContent: k }), el('dd', { textContent: v })); }); return d; };
-const directions = ([x, y]) => el('a', { className: 'b', href: `https://www.google.com/maps/dir/?api=1&destination=${y.toFixed(6)},${x.toFixed(6)}`, target: '_blank', rel: 'noopener', textContent: 'Directions', style: 'color:inherit;text-decoration:none' });
+const directions = ([x, y]) => el('a', { className: 'b', href: IOS ? `https://maps.apple.com/?daddr=${y.toFixed(6)},${x.toFixed(6)}` : `https://www.google.com/maps/dir/?api=1&destination=${y.toFixed(6)},${x.toFixed(6)}`, target: '_blank', rel: 'noopener', textContent: 'Directions', style: 'color:inherit;text-decoration:none' });
 
 const parcelAt = pt => { for (const f of seen.parcels.values()) { const b = f.box; if (pt[0] >= b[0] && pt[0] <= b[2] && pt[1] >= b[1] && pt[1] <= b[3] && inside(pt, f.geometry)) return f; } };
 function showParcel(f, pt) { const p = f.properties; setPick(f);
@@ -190,18 +198,21 @@ App.tool({ id: 'bLayers', label: 'Layers', bar: true, order: 10, icon: '<path d=
 let watch, fix, mode = 'off', meEl, me, wake;
 function setMode(m) { mode = m; $('bGps').dataset.m = m; if (m !== 'off') awake(); }
 async function awake() { try { if (!wake || wake.released) wake = await navigator.wakeLock?.request('screen'); } catch {} }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && (mode !== 'off' || App.isRecording())) awake(); if (document.hidden) App.emit('hide'); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && (mode !== 'off' || App.isRecording())) awake(); if (document.hidden) App.emit('hide');
+  // iPhones can stop sending positions after the app has been in the background, so ask afresh.
+  else if (IOS && watch != null) { navigator.geolocation.clearWatch(watch); watchGps(); } });
+const watchGps = () => { watch = navigator.geolocation.watchPosition(onFix, gpsError, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }); };
 function startGps() { if (watch != null) return true; if (!navigator.geolocation || !isSecureContext) { say('Location needs the app’s https:// address to work.', 8000); return false; }
   // A quick rough position first, because satellites can take a while (or never answer indoors). Not used while recording.
   navigator.geolocation.getCurrentPosition(p => { if (!fix && !App.isRecording()) onFix(p); }, () => {}, { enableHighAccuracy: false, maximumAge: 60000, timeout: 15000 });
-  watch = navigator.geolocation.watchPosition(onFix, gpsError, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }); return true; }
-function gpsError(e) { if (e.code === 1) { say('Location is blocked. Allow it for this app in your browser’s site settings, and check that location is on for this device.', 15000, true); navigator.geolocation.clearWatch(watch); watch = null; setMode('off'); }
+  watchGps(); return true; }
+function gpsError(e) { if (e.code === 1) { say(IOS ? 'Location is blocked. In iPhone Settings, open Privacy & Security, Location Services, Safari Websites and choose While Using. Then close and reopen this app.' : 'Location is blocked. Allow it for this app in your browser’s site settings, and check that location is on for this device.', 15000, true); navigator.geolocation.clearWatch(watch); watch = null; setMode('off'); }
   else if (fix) say('Lost GPS. Looking for it again…');
   else if (e.code === 2) say('This device isn’t giving a location. Check that location is turned on in its settings.', 15000, true);
   else say('Still looking for GPS. It works best outdoors with a clear view of the sky.', 15000, true); }
 // Once location has been allowed, show the dot as soon as the app opens. Before that, point to the button.
-navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (watch != null || App.isRecording()) return; if (p.state === 'granted') { if (startGps()) { mode = 'on'; $('bGps').dataset.m = mode; } } else if (p.state === 'prompt') say('Tap the round target button to show where you are.', 10000, true); }).catch(() => {});
-function onFix(p) { const c = p.coords, at = [c.longitude, c.latitude]; const first = !fix; if (first && held) { held = 0; say(''); } fix = { at, acc: c.accuracy, mph: c.speed == null ? null : c.speed * 2.23694, heading: c.heading == null || isNaN(c.heading) ? null : c.heading, t: p.timestamp };
+navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (watch != null || App.isRecording()) return; if (p.state === 'granted' || (IOS && p.state === 'prompt' && pref('gps', {}).used)) { if (startGps()) { mode = 'on'; $('bGps').dataset.m = mode; } } else if (p.state === 'prompt') say('Tap the round target button to show where you are.', 10000, true); }).catch(() => {});
+function onFix(p) { const c = p.coords, at = [c.longitude, c.latitude]; const first = !fix; if (first && held) { held = 0; say(''); } if (first && IOS) keep('gps', { used: true }); fix = { at, acc: c.accuracy, mph: c.speed == null ? null : c.speed * 2.23694, heading: c.heading == null || isNaN(c.heading) ? null : c.heading, t: p.timestamp };
   if (!me) { meEl = el('div', { className: 'me' }); me = new maplibregl.Marker({ element: meEl, rotationAlignment: 'map' }).setLngLat(at).addTo(map); } me.setLngLat(at);
   if (c.heading != null && !isNaN(c.heading) && c.speed > 0.7) { meEl.classList.add('h'); me.setRotation(c.heading); } else meEl.classList.remove('h');
   const r = c.accuracy / 111320, ring = [...Array(41)].map((_, i) => [at[0] + r * Math.cos(i * Math.PI / 20) / Math.cos(at[1] * Math.PI / 180), at[1] + r * Math.sin(i * Math.PI / 20)]); map.getSource('acc')?.setData({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } });

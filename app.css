@@ -9,7 +9,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .here{position:fixed;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;max-width:480px;text-align:left;background:var(--ink);color:#fff;border:0;border-radius:12px;padding:9px 14px;display:grid}
 .here-k{font-size:13px;color:#b9c7bd}#hereName{font-size:19px;font-weight:650;line-height:1.2;overflow-wrap:anywhere}#hereSub{font-size:14px;color:#dbe4dd}
 .status{position:fixed;left:10px;bottom:calc(92px + env(safe-area-inset-bottom));max-width:calc(100% - 96px);background:var(--hi);border-radius:8px;padding:6px 11px;font-size:14px}
-.rail{position:fixed;left:0;right:0;bottom:0;height:var(--rail);display:flex;background:var(--ink);color:#fff;padding-bottom:env(safe-area-inset-bottom)}
+.rail{scroll-margin-top:env(safe-area-inset-top);position:fixed;left:0;right:0;bottom:0;height:var(--rail);display:flex;background:var(--ink);color:#fff;padding-bottom:env(safe-area-inset-bottom)}
 .rail button{flex:1;background:none;border:0;padding:9px 0 8px;font-size:13px;display:grid;justify-items:center;gap:2px;min-height:60px}
 .rail button[aria-pressed=true]{color:var(--hi)}
 svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}

@@ -4,7 +4,13 @@ window.Guide = (() => {
   const G = GuideMath, KEY = 'guide', OFF_FT = 100, HERE_FT = 100;
   let goal = null, line = null, along = null, wasOff = false, arrived = false, compass = null, compassAt = 0;
   const save = () => { try { goal ? localStorage.setItem(KEY, JSON.stringify(goal)) : localStorage.removeItem(KEY); } catch {} };
-  const buzz = ms => { try { navigator.vibrate?.(ms); } catch {} };
+  // iPhones can't vibrate from a web app, so they beep instead. Sound and the compass both have to be switched on by a tap.
+  let audio;
+  const beep = ms => { if (!audio) return; let t = 0; const on = () => [].concat(ms).forEach((d, i) => { if (i % 2 === 0) { const o = audio.createOscillator(), g = audio.createGain(), at = audio.currentTime + t / 1000; o.frequency.value = 880; g.gain.value = 0.5; o.connect(g).connect(audio.destination); o.start(at); o.stop(at + d / 1000); } t += d; }); audio.state === 'running' ? on() : audio.resume().then(on).catch(() => {}); };
+  const buzz = ms => { try { IOS ? beep(ms) : navigator.vibrate?.(ms); } catch {} };
+  function iosTap() { if (!IOS) return; try { audio ||= new AudioContext(); audio.resume().catch(() => {}); } catch {}
+    try { window.DeviceOrientationEvent?.requestPermission?.().catch(iosLater); } catch {} }
+  const iosLater = () => addEventListener('click', iosTap, { once: true });   // it wasn't counted as a tap, so ask at the next one
 
   const arrow = el('div', { className: 'g-arrow', ariaHidden: 'true' }); arrow.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2 20 21l-8-4.500L4 21z"/></svg>';
   const big = el('b'), small = el('span'), name = el('span', { className: 'g-name' });
@@ -14,6 +20,7 @@ window.Guide = (() => {
 
   // Which way the user faces: GPS course while moving, the phone's compass while standing.
   addEventListener('deviceorientationabsolute', e => { if (!goal || e.alpha == null) return; compass = (360 - e.alpha + (screen.orientation?.angle || 0)) % 360; const now = Date.now(); if (now - compassAt > 150) { compassAt = now; turnArrow(); } });
+  if (IOS) addEventListener('deviceorientation', e => { const h = e.webkitCompassHeading; if (!goal || h == null || isNaN(h) || e.webkitCompassAccuracy < 0) return; compass = (h + (screen.orientation?.angle ?? window.orientation ?? 0) + 360) % 360; const now = Date.now(); if (now - compassAt > 150) { compassAt = now; turnArrow(); } });
   let aim = null;
   function facing() { if (fix?.heading != null && !isNaN(fix.heading) && fix.mph > 1.5) return fix.heading; if (compass != null && Date.now() - compassAt < 5000) return compass; return map.getBearing(); }
   function turnArrow() { arrow.hidden = aim == null; if (aim != null) arrow.style.transform = `rotate(${Math.round(aim - facing())}deg)`; }
@@ -38,12 +45,13 @@ window.Guide = (() => {
     else { if (left > near * 2) arrived = false; big.textContent = G.dist(left) + (line ? ' left' : ''); small.textContent = [line ? '' : G.cardinal(aim) + ', straight line', eta(left)].filter(Boolean).join(', '); }
     turnArrow(); drawTo(to); }
 
+  const inset = () => parseFloat(getComputedStyle(document.querySelector('.rail')).getPropertyValue('scroll-margin-top')) || 0;   // height of a notch, set in app.css
   // Sits under the "You are on" card, whatever height that is.
-  function place() { const h = $('here'); card.style.top = (h && !h.hidden ? h.getBoundingClientRect().bottom + 8 : 10) + 'px'; document.body.classList.add('guiding'); document.body.style.setProperty('--guide-end', card.getBoundingClientRect().bottom + 'px'); }
+  function place() { const h = $('here'); card.style.top = (h && !h.hidden ? h.getBoundingClientRect().bottom + 8 : 10 + inset()) + 'px'; document.body.classList.add('guiding'); document.body.style.setProperty('--guide-end', card.getBoundingClientRect().bottom + 'px'); }
   new ResizeObserver(() => goal && place()).observe($('here')); addEventListener('resize', () => goal && place());
 
   function begin(g) { goal = g; line = g.trail ? G.route(g.trail, g.reverse) : null; if (line && line.pts.length < 2) line = null; if (line) goal.at = line.pts.at(-1); along = null; wasOff = arrived = false; save(); update(); }
-  function start(g) { if (!startGps()) return; begin(g); shut(); setMode('follow'); if (fix) map.easeTo({ center: fix.at, zoom: Math.max(map.getZoom(), 14) }); }
+  function start(g) { iosTap(); if (!startGps()) return; begin(g); shut(); setMode('follow'); if (fix) map.easeTo({ center: fix.at, zoom: Math.max(map.getZoom(), 14) }); }
   function end() { goal = line = aim = null; save(); card.hidden = true; live.textContent = ''; document.body.classList.remove('guiding'); drawTo(); }
 
   return {
@@ -57,7 +65,7 @@ window.Guide = (() => {
       { id: 'guide-to', type: 'line', source: 'guide', filter: ['==', ['get', 'k'], 'to'], paint: { 'line-color': '#fff', 'line-width': 3, 'line-dasharray': [2, 1.5] } },
       { id: 'guide-end', type: 'circle', source: 'guide', filter: ['==', ['get', 'k'], 'end'], paint: { 'circle-radius': 8, 'circle-color': '#fff', 'circle-stroke-color': '#17231d', 'circle-stroke-width': 4 } } ],
     // Picks guidance back up if the app was closed part way.
-    resume() { let g; try { g = JSON.parse(localStorage.getItem(KEY)); } catch {} if (g?.at && g.name) { if (startGps()) { begin(g); setMode('follow'); } } },
+    resume() { let g; try { g = JSON.parse(localStorage.getItem(KEY)); } catch {} if (g?.at && g.name) { if (startGps()) { begin(g); setMode('follow'); if (IOS) iosLater(); } } },
   };
 })();
 

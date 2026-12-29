@@ -32,6 +32,10 @@ Helpers from `app.js`: `open(...elements)`, `shut()`, `el`, `btn`, `facts`, `say
 The trail finder (`features/find-trails.js`) groups every trail in `CONFIG.trails` by name. A new trail
 source there shows up in the list by itself; add its box to `AREA` and its columns to `COLS`.
 
+iPhone: `IOS` is true on iPhones and iPads, and `isInstalled()` says if the app was opened from its icon. iPhones
+have no vibration, ask before sharing the compass, and save files through the share sheet (`saveFile` does
+this). Ask for permissions straight from a tap.
+
 Rules that protect saved data: keep the database name `northwoods`, its version and its four
 stores. Add optional fields to pins and tracks; never rename or remove one. Keep the backup's
 `app: 'northwoods'`.
