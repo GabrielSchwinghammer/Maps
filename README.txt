@@ -11,6 +11,8 @@ On the phone: open the https address in Chrome, then menu > Add to Home screen.
 
 Customize: config.js holds the start location, data sources, base maps and lakes.
 To add a lake, put its 8-digit DNR lake number in lakes.ids.
-After changing any file, bump 'shell-1' in sw.js to 'shell-2'.
+After changing any file, raise the version number in files.js by one.
+
+Add a feature: see FEATURES.md.
 
 Pins and tracks stay on the phone. Use Saved > Export for a backup.

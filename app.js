@@ -1,4 +1,6 @@
 'use strict';
+// On weak signal an old saved page can load this newer file once. Reload to pick up the matching page.
+if (!window.App && !sessionStorage.getItem('reloaded')) { sessionStorage.setItem('reloaded', '1'); location.reload(); }
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(k => k != null)); return n; };
 const DAY = 864e5;
@@ -21,6 +23,8 @@ maplibregl.addProtocol('saved', async (p, ac) => ({ data: await tile(p.url.repla
 /* ---------- small helpers ---------- */
 const clean = v => v == null || v === false ? '' : String(v).replace(/\s+/g, ' ').trim();
 const join = (a, s = ' ') => (a || []).map(clean).filter(Boolean).join(s);
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function saveFile(name, data, type) { const a = el('a', { href: URL.createObjectURL(new Blob([data], { type })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 const money = v => +v > 0 ? '$' + Math.round(v).toLocaleString('en-US') : '';
 const day = v => { if (!v) return ''; const d = typeof v === 'number' ? new Date(v) : new Date(clean(v)); return isNaN(d) ? clean(v) : d.toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' }); };
 const miles = (a, b) => { const r = Math.PI / 180, h = Math.sin((b[1] - a[1]) * r / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin((b[0] - a[0]) * r / 2) ** 2; return 7917.5 * Math.asin(Math.sqrt(h)); };
@@ -100,7 +104,7 @@ const empty = { type: 'geojson', data: { type: 'FeatureCollection', features: []
 const LINE = { trails: '#ff7a1a', roads: '#ffe08a' }, LAND = ['match', ['get', 'mt'], 'FED', '#4d9f45', 'STAT', '#3a86c8', 'LOC', '#b07cc6', '#8a8f55'];
 const text = () => ({ 'icon-allow-overlap': false, 'icon-padding': 4 });
 const map = new maplibregl.Map({ container: 'map', center: ui.center, zoom: ui.zoom, maxZoom: 19, attributionControl: false, dragRotate: true, style: { version: 8,
-  sources: { ...Object.fromEntries(Object.entries(CONFIG.basemaps).map(([k, b]) => [k, { type: 'raster', tiles: [b.url.replace('https://', 'saved://')], tileSize: 256, maxzoom: 16, attribution: 'USGS' }])),
+  sources: { ...Object.fromEntries(Object.entries(CONFIG.basemaps).map(([k, b]) => [k, { type: 'raster', tiles: [b.url.replace('https://', 'saved://')], tileSize: b.tileSize || 256, maxzoom: b.maxzoom || 16, attribution: b.attribution || 'USGS' }])),
     land: src(), parcels: src(), roads: src(), trails: src(), depth: src(), track: src(), acc: src(), pick: src() },
   layers: [ { id: 'bg', type: 'background', paint: { 'background-color': '#dcdcca' } },
     ...Object.keys(CONFIG.basemaps).map(k => ({ id: 'base-' + k, type: 'raster', source: k, layout: { visibility: ui.base === k ? 'visible' : 'none' } })),
@@ -131,14 +135,13 @@ map.on('styleimagemissing', e => { const [k, ...r] = e.id.split('|'), t = r.join
   lines.forEach((l, i) => { const y = (3 + (i + .5) * (px + 2)) * s; g.strokeText(l, c.width / 2, y); g.fillText(l, c.width / 2, y); });
   map.addImage(e.id, g.getImageData(0, 0, c.width, c.height), { pixelRatio: s }); });
 
-const PARTS = { parcels: ['parcels', 'parcels-hit'], owners: ['owners'], trails: ['trails', 'trails-c'], roads: ['roads', 'roads-c'], land: ['land'], depth: ['depth', 'depth-n'] };
-function applyLayers() { for (const k in PARTS) PARTS[k].forEach(id => map.setLayoutProperty(id, 'visibility', layers[k] && (k !== 'owners' || layers.parcels) ? 'visible' : 'none')); for (const k in CONFIG.basemaps) map.setLayoutProperty('base-' + k, 'visibility', ui.base === k ? 'visible' : 'none'); }
+function applyLayers() { App.applyLayers(); for (const k in CONFIG.basemaps) map.setLayoutProperty('base-' + k, 'visibility', ui.base === k ? 'visible' : 'none'); }
 let moveT; map.on('moveend', () => { clearTimeout(moveT); moveT = setTimeout(refresh, 250); const c = map.getCenter(); ui.center = [c.lng, c.lat]; ui.zoom = map.getZoom(); keep('ui', ui); });
 // 'style.load', not 'load': 'load' waits for every map image, which may never arrive on weak signal.
-map.once('style.load', () => { applyLayers(); refresh(); if (layers.depth) showDepth(); loadPins(); resumeTrack(); });
+map.once('style.load', () => { App.start(); applyLayers(); refresh(); });
 map.on('error', () => {});
 map.once('idle', () => { const a = document.querySelector('.maplibregl-ctrl-attrib'); a?.classList.remove('maplibregl-compact-show'); a?.removeAttribute('open'); });
-addEventListener('online', () => { failed.clear(); whereAmI(); refresh(); if (layers.depth) showDepth(); });
+addEventListener('online', () => { failed.clear(); whereAmI(); refresh(); App.showLayers(); App.emit('online'); });
 
 /* ---------- bottom sheet ---------- */
 const setPick = f => map.getSource('pick')?.setData({ type: 'FeatureCollection', features: f ? [f] : [] });
@@ -153,52 +156,56 @@ const parcelAt = pt => { for (const f of seen.parcels.values()) { const b = f.bo
 function showParcel(f, pt) { const p = f.properties; setPick(f);
   open(el('h2', { textContent: p.lbl }), clean(p.owner2) && el('p', { textContent: clean(p.owner2) }), el('p', { className: 'mute', textContent: join([p.acres > 0 && (+p.acres).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' acres', clean(p.county) + ' County'], ', ') }),
     facts([['Property address', join(p.addr)], ['Mailing address', join(p.mail, ', ')], ['Parcel ID', p.pin], [`Est. value${p.year > 0 ? ' ' + p.year : ''}`, money(p.total)], ['Land', money(p.land)], ['Buildings', money(p.bldg)], ['Last sale', join([money(p.sale), day(p.saleDate)], ', ')], ['Use', p.use], ['Sec-Twp-Rng', join(p.str, '-')], ['Legal', p.legal]]),
-    el('div', { className: 'btns' }, btn('Save as pin', () => editPin({ at: pt, name: p.lbl, note: join(['Parcel ' + clean(p.pin), join(p.addr)], '\n') }), 'go'), directions(pt)),
+    el('div', { className: 'btns' }, ...App.actions('parcel', { at: pt, feature: f }), directions(pt)),
     el('p', { className: 'mute', textContent: 'From county tax records. Lines are approximate, not a survey.' })); }
 const MANAGER = { FED: 'Federal', STAT: 'State', LOC: 'County or city', TRIB: 'Tribal', NGO: 'Private conservation', PVT: 'Private', DIST: 'Special district', JNT: 'Joint' }, ACCESS = { OA: 'Open', RA: 'Restricted', XA: 'Closed', UK: 'Unknown' };
 // The map library can throw if a tap lands while data is being swapped in.
 const rendered = (...a) => { try { return map.queryRenderedFeatures(...a); } catch { return []; } };
-map.on('click', e => { const pt = [e.lngLat.lng, e.lngLat.lat], q = [[e.point.x - 12, e.point.y - 12], [e.point.x + 12, e.point.y + 12]];
-  const line = rendered(q, { layers: ['trails', 'roads'] })[0];
-  if (line) { const p = line.properties, info = typeof p.info === 'string' ? JSON.parse(p.info) : p.info; setPick({ type: 'Feature', geometry: line.geometry, properties: {} });
-    return open(el('h2', { textContent: clean(p.name) || 'Unnamed ' + p.kind }), el('p', { className: 'mute', textContent: p.src }), facts(info), el('p', { className: 'mute', textContent: 'Check posted signs. Seasonal and temporary closures may not show here.' }), layers.parcels && parcelAt(pt) ? btn('Who owns this land?', () => showParcel(parcelAt(pt), pt)) : null); }
-  const parcel = layers.parcels && map.getZoom() >= 13 && parcelAt(pt); if (parcel) return showParcel(parcel, pt);
-  const dep = layers.depth && rendered(q, { layers: ['depth'] })[0]; if (dep) return open(el('h2', { textContent: dep.properties.d + ' ft' }), el('p', { textContent: clean(dep.properties.lake) + ' Lake depth contour' }), el('p', { className: 'mute', textContent: 'From DNR lake surveys. Water levels change, so don’t navigate by this alone.' }));
-  const land = layers.land && rendered(e.point, { layers: ['land'] })[0]; if (land) { const p = land.properties; return open(el('h2', { textContent: clean(p.name) || 'Public or protected land' }), facts([['Managed by', MANAGER[p.mt] || p.mt], ['Agency', p.manager], ['Public access', ACCESS[p.access] || p.access]])); }
-  shut(); });
-let press; const stopPress = () => clearTimeout(press);
-map.on('contextmenu', e => { stopPress(); editPin({ at: [e.lngLat.lng, e.lngLat.lat] }); });
-map.on('touchstart', e => { stopPress(); if (e.points.length === 1) press = setTimeout(() => editPin({ at: [e.lngLat.lng, e.lngLat.lat] }), 650); });
-['touchend', 'touchmove', 'touchcancel', 'movestart'].forEach(k => map.on(k, stopPress));
+// Each kind of thing on the map gets its own tap handler; the lowest number is asked first.
+map.on('click', e => { const { x, y } = e.point; if (!App.tapped({ at: [e.lngLat.lng, e.lngLat.lat], point: e.point, box: [[x - 12, y - 12], [x + 12, y + 12]], event: e })) shut(); });
+App.tap(100, ({ at, box }) => { const line = rendered(box, { layers: ['trails', 'roads'] })[0]; if (!line) return false;
+  const p = line.properties, info = typeof p.info === 'string' ? JSON.parse(p.info) : p.info, more = App.actions('line', { at, feature: line }); setPick({ type: 'Feature', geometry: line.geometry, properties: {} });
+  open(el('h2', { textContent: clean(p.name) || 'Unnamed ' + p.kind }), el('p', { className: 'mute', textContent: p.src }), facts(info), more.length && el('div', { className: 'btns' }, ...more), el('p', { className: 'mute', textContent: 'Check posted signs. Seasonal and temporary closures may not show here.' }), layers.parcels && parcelAt(at) ? btn('Who owns this land?', () => showParcel(parcelAt(at), at)) : null); return true; });
+App.tap(200, ({ at }) => { const parcel = layers.parcels && map.getZoom() >= 13 && parcelAt(at); if (!parcel) return false; showParcel(parcel, at); return true; });
+App.tap(300, ({ box }) => { const dep = layers.depth && rendered(box, { layers: ['depth'] })[0]; if (!dep) return false;
+  open(el('h2', { textContent: dep.properties.d + ' ft' }), el('p', { textContent: clean(dep.properties.lake) + ' Lake depth contour' }), el('p', { className: 'mute', textContent: 'From DNR lake surveys. Water levels change, so don’t navigate by this alone.' })); return true; });
+App.tap(400, ({ point }) => { const land = layers.land && rendered(point, { layers: ['land'] })[0]; if (!land) return false; const p = land.properties;
+  open(el('h2', { textContent: clean(p.name) || 'Public or protected land' }), facts([['Managed by', MANAGER[p.mt] || p.mt], ['Agency', p.manager], ['Public access', ACCESS[p.access] || p.access]])); return true; });
 
 /* ---------- layers panel ---------- */
-$('bLayers').onclick = () => { const row = (k, t, sub, color, fill) => { const i = el('input', { type: 'checkbox', checked: layers[k], onchange: () => { layers[k] = i.checked; keep('layers', layers); applyLayers(); refresh(); if (k === 'depth' && i.checked) showDepth(); } });
-    const s = el('i', { className: 'key' + (fill ? ' fill' : '') }); s.style.cssText = fill ? 'background:' + color : 'border-color:' + color; return el('label', { className: 'row' }, s, el('span', {}, t, el('small', { textContent: sub })), i); };
-  const bases = el('div', { className: 'btns' }); const draw = () => bases.replaceChildren(...Object.entries(CONFIG.basemaps).map(([k, b]) => { const x = btn(b.label, () => { ui.base = k; keep('ui', ui); applyLayers(); draw(); }); x.setAttribute('aria-pressed', ui.base === k); return x; })); draw();
-  open(el('h2', { textContent: 'Layers' }), bases, row('parcels', 'Property lines', 'Zoom in to see them', '#d9b400'), row('owners', 'Owner names', 'Zoom in further', '#17231d'), row('trails', 'Off-road trails', 'DNR and Forest Service', LINE.trails), row('roads', 'Forest roads', 'State and national forest', '#c9a227'), row('land', 'Public land', 'Green federal, blue state, purple local', '#4d9f45', true), row('depth', 'Lake depth', 'Little Wolf and Cass Lake, in feet', '#3b9cf0')); };
+App.layer({ id: 'parcels', order: 10, label: 'Property lines', sub: 'Zoom in to see them', color: '#d9b400', layers: ['parcels', 'parcels-hit'] });
+App.layer({ id: 'owners', order: 20, label: 'Owner names', sub: 'Zoom in further', color: '#17231d', layers: ['owners'], needs: 'parcels' });
+App.layer({ id: 'trails', order: 30, label: 'Off-road trails', sub: 'DNR and Forest Service', color: LINE.trails, layers: ['trails', 'trails-c'] });
+App.layer({ id: 'roads', order: 40, label: 'Forest roads', sub: 'State and national forest', color: '#c9a227', layers: ['roads', 'roads-c'] });
+App.layer({ id: 'land', order: 50, label: 'Public land', sub: 'Green federal, blue state, purple local', color: '#4d9f45', fill: true, layers: ['land'] });
+App.layer({ id: 'depth', order: 60, label: 'Lake depth', sub: 'Little Wolf and Cass Lake, in feet', color: '#3b9cf0', layers: ['depth', 'depth-n'], show: showDepth });
+function layersPanel() { const bases = el('div', { className: 'btns' });
+  const draw = () => bases.replaceChildren(...Object.entries(CONFIG.basemaps).map(([k, b]) => { const x = btn(b.label, () => { ui.base = k; keep('ui', ui); applyLayers(); draw(); }); x.setAttribute('aria-pressed', ui.base === k); return x; })); draw();
+  open(el('h2', { textContent: 'Layers' }), bases, ...App.layerRows()); }
+App.tool({ id: 'bLayers', label: 'Layers', bar: true, order: 10, icon: '<path d="M12 3 2 8.500l10 5.5 10-5.500zM3 13l9 5 9-5M3 17l9 5 9-5"/>', run: layersPanel });
 
 /* ---------- GPS ---------- */
 let watch, fix, mode = 'off', meEl, me, wake;
 function setMode(m) { mode = m; $('bGps').dataset.m = m; if (m !== 'off') awake(); }
 async function awake() { try { if (!wake || wake.released) wake = await navigator.wakeLock?.request('screen'); } catch {} }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && (mode !== 'off' || rec)) awake(); if (document.hidden && rec) { rec.gap = true; saveTrack(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && (mode !== 'off' || App.isRecording())) awake(); if (document.hidden) App.emit('hide'); });
 function startGps() { if (watch != null) return true; if (!navigator.geolocation || !isSecureContext) { say('Location needs the app’s https:// address to work.', 8000); return false; }
   // A quick rough position first, because satellites can take a while (or never answer indoors). Not used while recording.
-  navigator.geolocation.getCurrentPosition(p => { if (!fix && !rec) onFix(p); }, () => {}, { enableHighAccuracy: false, maximumAge: 60000, timeout: 15000 });
+  navigator.geolocation.getCurrentPosition(p => { if (!fix && !App.isRecording()) onFix(p); }, () => {}, { enableHighAccuracy: false, maximumAge: 60000, timeout: 15000 });
   watch = navigator.geolocation.watchPosition(onFix, gpsError, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }); return true; }
 function gpsError(e) { if (e.code === 1) { say('Location is blocked. Allow it for this app in your browser’s site settings, and check that location is on for this device.', 15000, true); navigator.geolocation.clearWatch(watch); watch = null; setMode('off'); }
   else if (fix) say('Lost GPS. Looking for it again…');
   else if (e.code === 2) say('This device isn’t giving a location. Check that location is turned on in its settings.', 15000, true);
   else say('Still looking for GPS. It works best outdoors with a clear view of the sky.', 15000, true); }
 // Once location has been allowed, show the dot as soon as the app opens. Before that, point to the button.
-navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (watch != null || rec) return; if (p.state === 'granted') { if (startGps()) { mode = 'on'; $('bGps').dataset.m = mode; } } else if (p.state === 'prompt') say('Tap the round target button to show where you are.', 10000, true); }).catch(() => {});
-function onFix(p) { const c = p.coords, at = [c.longitude, c.latitude]; const first = !fix; if (first && held) { held = 0; say(''); } fix = { at, acc: c.accuracy, mph: c.speed == null ? null : c.speed * 2.23694, t: p.timestamp };
+navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (watch != null || App.isRecording()) return; if (p.state === 'granted') { if (startGps()) { mode = 'on'; $('bGps').dataset.m = mode; } } else if (p.state === 'prompt') say('Tap the round target button to show where you are.', 10000, true); }).catch(() => {});
+function onFix(p) { const c = p.coords, at = [c.longitude, c.latitude]; const first = !fix; if (first && held) { held = 0; say(''); } fix = { at, acc: c.accuracy, mph: c.speed == null ? null : c.speed * 2.23694, heading: c.heading == null || isNaN(c.heading) ? null : c.heading, t: p.timestamp };
   if (!me) { meEl = el('div', { className: 'me' }); me = new maplibregl.Marker({ element: meEl, rotationAlignment: 'map' }).setLngLat(at).addTo(map); } me.setLngLat(at);
   if (c.heading != null && !isNaN(c.heading) && c.speed > 0.7) { meEl.classList.add('h'); me.setRotation(c.heading); } else meEl.classList.remove('h');
   const r = c.accuracy / 111320, ring = [...Array(41)].map((_, i) => [at[0] + r * Math.cos(i * Math.PI / 20) / Math.cos(at[1] * Math.PI / 180), at[1] + r * Math.sin(i * Math.PI / 20)]); map.getSource('acc')?.setData({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } });
   $('speed').hidden = fix.mph == null; if (fix.mph != null) $('speed').firstChild.textContent = Math.round(fix.mph);
   if (mode === 'follow') map.easeTo({ center: at, zoom: first ? Math.max(map.getZoom(), 15) : map.getZoom(), duration: 700 }, { auto: true });
-  whereAmI(); addPoint(); }
+  whereAmI(); App.emit('fix', fix); }
 $('bGps').onclick = () => { held = 0; if (!startGps()) return; setMode('follow'); if (fix) map.easeTo({ center: fix.at, zoom: Math.max(map.getZoom(), 15) }); else say('Looking for GPS…'); };
 map.on('dragstart', () => { if (mode === 'follow') setMode('on'); });
 // Looks up the parcel under the GPS dot itself, so panning the map elsewhere doesn't change it.
@@ -212,32 +219,6 @@ async function whereAmI() { if (!fix) return; if (hereBusy) { hereAgain = true; 
   } finally { hereBusy = false; if (hereAgain) { hereAgain = false; whereAmI(); } } }
 $('here').onclick = () => hereF && showParcel(hereF, fix.at);
 
-/* ---------- pins ---------- */
-const marks = new Map(), newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-function drawPin(p) { marks.get(p.id)?.remove(); const e = el('button', { className: 'pin', ariaLabel: p.name, style: 'border:0;background:none;padding:0' }); e.innerHTML = '<svg viewBox="0 0 24 30"><path d="M12 29S22 18 22 11A10 10 0 0 0 2 11c0 7 10 18 10 18z"/><circle cx="12" cy="11" r="3.5" fill="#fff"/></svg>';
-  e.onclick = ev => { ev.stopPropagation(); showPin(p); }; marks.set(p.id, new maplibregl.Marker({ element: e, anchor: 'bottom' }).setLngLat(p.at).addTo(map)); }
-async function loadPins() { (await all('pins')).forEach(drawPin); }
-function showPin(p) { open(el('h2', { textContent: p.name }), el('p', { textContent: p.note || '', style: 'white-space:pre-wrap' }), el('p', { className: 'mute', textContent: `${p.at[1].toFixed(5)}, ${p.at[0].toFixed(5)}` }), el('div', { className: 'btns' }, btn('Edit', () => editPin(p)), directions(p.at), btn('Delete', async () => { await del('pins', p.id); marks.get(p.id)?.remove(); marks.delete(p.id); shut(); const u = btn('Undo', async () => { await put('pins', p.id, p); drawPin(p); shut(); }, 'go'); open(el('h2', { textContent: 'Pin deleted' }), el('div', { className: 'btns' }, u)); }, 'del'))); }
-function editPin(p) { const n = el('input', { type: 'text', id: 'pn', value: p.name || '', placeholder: 'Deer stand, boat landing…' }), t = el('textarea', { id: 'pt', rows: 3, value: p.note || '' });
-  open(el('h2', { textContent: p.id ? 'Edit pin' : 'New pin' }), el('label', { htmlFor: 'pn', textContent: 'Name' }), n, el('label', { htmlFor: 'pt', textContent: 'Note' }), t, el('div', { className: 'btns' }, btn('Save pin', async () => { const q = { ...p, id: p.id || newId(), name: n.value.trim() || 'Pin', note: t.value.trim(), t: p.t || Date.now() }; try { await put('pins', q.id, q); drawPin(q); shut(); say('Pin saved'); } catch { say('Couldn’t save the pin. Phone storage may be full.'); } }, 'go'))); }
-$('bPin').onclick = () => { const c = map.getCenter(); editPin({ at: mode === 'follow' && fix ? fix.at : [c.lng, c.lat] }); };
-
-/* ---------- track recording ---------- */
-let rec, recSave = 0;
-const drawTrack = t => map.getSource('track')?.setData({ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: t ? t.segs.filter(s => s.length > 1).map(s => s.map(p => [p[0], p[1]])) : [] } });
-const saveTrack = () => rec && put('tracks', rec.id, rec).catch(() => say('Couldn’t save the track. Phone storage may be full.'));
-function recUi() { $('bTrack').classList.toggle('rec', !!rec); $('bTrack').lastChild.textContent = rec ? trackMiles(rec.segs).toFixed(1) + ' mi' : 'Record'; }
-function addPoint() { if (!rec || !fix || fix.acc > 60) return; if (rec.gap || !rec.segs.length) { rec.segs.push([]); rec.gap = false; } const s = rec.segs.at(-1), l = s.at(-1); if (l && miles(l, fix.at) < 0.003) return;
-  s.push([...fix.at, fix.t]); drawTrack(rec); recUi(); if (Date.now() - recSave > 10000) { recSave = Date.now(); saveTrack(); } }
-async function resumeTrack() { const open_ = (await all('tracks')).find(t => t.live); if (!open_) return; rec = open_; rec.gap = true; drawTrack(rec); recUi(); if (startGps()) setMode('follow'); say('Still recording your track'); }
-$('bTrack').onclick = async () => { held = 0; if (!rec) { if (!startGps()) return; rec = { id: newId(), t: Date.now(), name: new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), segs: [], live: true }; setMode('follow'); await saveTrack(); recUi(); drawTrack(rec); say('Recording. Keep the app open on screen.', 7000); return; }
-  const t = rec; t.live = false; delete t.gap; await saveTrack(); rec = null; recUi(); showTrack(t); };
-function showTrack(t) { drawTrack(t); const pts = t.segs.flat(); if (pts.length > 1) map.fitBounds(boxOf({ coordinates: pts.map(p => [p[0], p[1]]) }), { padding: 70, maxZoom: 16 });
-  open(el('h2', { textContent: t.name }), el('p', { textContent: trackMiles(t.segs).toFixed(2) + ' miles' + (pts.length > 1 ? ' in ' + Math.max(1, Math.round((pts.at(-1)[2] - pts[0][2]) / 60000)) + ' min' : '') }), el('div', { className: 'btns' }, btn('Export GPX', () => saveFile(t.name.replace(/[^\w]+/g, '-') + '.gpx', gpx(t), 'application/gpx+xml')), btn('Hide', () => { drawTrack(rec); shut(); }), btn('Delete', async () => { await del('tracks', t.id); drawTrack(rec); shut(); open(el('h2', { textContent: 'Track deleted' }), el('div', { className: 'btns' }, btn('Undo', async () => { await put('tracks', t.id, t); showTrack(t); }, 'go'))); }, 'del'))); }
-const xml = s => s.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
-const gpx = t => `<?xml version="1.0"?><gpx version="1.1" creator="Land, Lake &amp; Trail" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${xml(t.name)}</name>${t.segs.map(s => '<trkseg>' + s.map(p => `<trkpt lat="${p[1]}" lon="${p[0]}"><time>${new Date(p[2]).toISOString()}</time></trkpt>`).join('') + '</trkseg>').join('')}</trk></gpx>`;
-function saveFile(name, data, type) { const a = el('a', { href: URL.createObjectURL(new Blob([data], { type })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
-
 /* ---------- offline areas, saved list, backup ---------- */
 async function pool(jobs, n, fn) { let i = 0; await Promise.all([...Array(n)].map(async () => { while (i < jobs.length) await fn(jobs[i++]); })); }
 function areaJobs() { const b = map.getBounds(), box = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], jobs = [], base = CONFIG.basemaps[ui.base].url;
@@ -249,12 +230,11 @@ function saveArea() { const { jobs, images } = areaJobs(), big = images > 4000; 
   const go = btn('Download this view', async () => { go.remove(); bar.hidden = false; let bad = 0; navigator.storage?.persist?.(); await awake(); await pool(jobs, 6, async j => { if (stop) return; try { await j(); } catch { bad++; } bar.value++; });
     note.textContent = stop ? 'Stopped. What downloaded is saved.' : bad ? `Saved, but ${bad} of ${jobs.length} pieces didn’t download. Run it again to fill them in.` : 'Saved. This area works with no signal.'; end.textContent = 'Done'; }, 'go'), end = btn('Cancel', () => { stop = true; shut(); });
   bar.hidden = true; if (big) go.hidden = true; open(el('h2', { textContent: 'Save for offline' }), note, bar, el('div', { className: 'btns' }, go, end)); }
-$('bMore').onclick = async () => { const pins = (await all('pins')).sort((a, b) => b.t - a.t), tracks = (await all('tracks')).filter(t => !t.live).sort((a, b) => b.t - a.t), est = await navigator.storage?.estimate?.().catch(() => null);
-  const row = (t, sub, fn) => el('div', { className: 'row' }, el('span', {}, t, el('small', { textContent: sub })), el('button', { className: 'mini', textContent: 'Show', onclick: fn }));
-  const file = el('input', { type: 'file', accept: '.json', hidden: true, onchange: async () => { try { const d = JSON.parse(await file.files[0].text()); if (d.app !== 'northwoods') throw 0; for (const p of d.pins) { await put('pins', p.id, p); drawPin(p); } for (const t of d.tracks) await put('tracks', t.id, t); shut(); say(`Restored ${d.pins.length} pins and ${d.tracks.length} tracks`); } catch { say('That isn’t a backup file from this app.'); } } });
-  open(el('h2', { textContent: 'Saved' }), el('div', { className: 'btns' }, btn('Save this view for offline', saveArea, 'go')), est && el('p', { className: 'mute', textContent: `${Math.round(est.usage / 1e6)} MB used on this phone` }),
-    el('h3', { textContent: 'Pins' }), ...(pins.length ? pins.map(p => row(p.name, clean(p.note).slice(0, 60), () => { map.flyTo({ center: p.at, zoom: Math.max(15, map.getZoom()) }); setMode(watch != null ? 'on' : 'off'); showPin(p); })) : [el('p', { className: 'mute', textContent: 'Press and hold the map to drop one.' })]),
-    el('h3', { textContent: 'Tracks' }), ...(tracks.length ? tracks.map(t => row(t.name, trackMiles(t.segs).toFixed(1) + ' miles', () => { setMode(watch != null ? 'on' : 'off'); showTrack(t); })) : [el('p', { className: 'mute', textContent: 'Tap Record before you head out.' })]),
-    el('h3', { textContent: 'Backup' }), el('p', { className: 'mute', textContent: 'Pins and tracks live only on this phone. Export a copy now and then.' }), el('div', { className: 'btns' }, btn('Export', () => saveFile('northwoods-backup.json', JSON.stringify({ app: 'northwoods', pins, tracks }), 'application/json')), btn('Restore', () => file.click()), file)); };
+async function savedPanel() { const est = await navigator.storage?.estimate?.().catch(() => null), sections = await App.savedSections();
+  open(el('h2', { textContent: 'Saved' }), el('div', { className: 'btns' }, btn('Save this view for offline', saveArea, 'go')), est && el('p', { className: 'mute', textContent: `${Math.round(est.usage / 1e6)} MB used on this phone` }), ...sections); }
+App.tool({ id: 'bMore', label: 'Saved', title: 'Saved places and offline maps', bar: true, order: 40, icon: '<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>', run: savedPanel });
+const savedRow = (t, sub, fn) => el('div', { className: 'row' }, el('span', {}, t, el('small', { textContent: sub })), el('button', { className: 'mini', textContent: 'Show', onclick: fn }));
+App.saved(900, () => { const file = el('input', { type: 'file', accept: '.json', hidden: true, onchange: async () => { try { const d = JSON.parse(await file.files[0].text()); if (d.app !== 'northwoods') throw 0; const done = await App.restore(d); shut(); say('Restored ' + done.join(' and ')); } catch { say('That isn’t a backup file from this app.'); } } });
+  return [el('h3', { textContent: 'Backup' }), el('p', { className: 'mute', textContent: 'Pins and tracks live only on this phone. Export a copy now and then.' }), el('div', { className: 'btns' }, btn('Export', async () => { try { saveFile('northwoods-backup.json', JSON.stringify({ app: 'northwoods', ...await App.collect() }), 'application/json'); } catch { say('Couldn’t read everything for the backup, so no file was made.'); } }), btn('Restore', () => file.click()), file)]; });
 
-if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});

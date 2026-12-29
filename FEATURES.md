@@ -1,0 +1,34 @@
+# Adding a feature to Land, Lake & Trail
+
+A feature is one file in `features/`, plus one line in `files.js`. You should not need to edit
+`app.js`, `index.html` or `sw.js`.
+
+1. Create `features/my-feature.js`. Wrap it in `{ ... }` so its names can't clash with other files.
+2. Add it to `scripts` in `files.js` (and any CSS file to `styles`), and raise `version` by one.
+   The page and the offline copy both read that list.
+
+```js
+{
+  App.tool({ id: 'bHello', label: 'Hello', order: 50, icon: '<circle cx="12" cy="12" r="8"/>',
+    run: () => open(el('h2', { textContent: 'Hello' })) });
+}
+```
+
+| Call | What it does |
+|---|---|
+| `App.tool({id, label, icon, order, bar, run})` | Adds a button and returns it. It goes in the More menu, which scrolls. `bar: true` asks for the bottom bar, which holds five plus More. `icon` is the inside of a 24x24 SVG. |
+| `App.layer({id, label, sub, color, fill, on, order, needs, sources, layers, data, show})` | Adds a row to Layers and remembers on/off. `sources` and `layers` are MapLibre ones; give a layer `before: 'trails-c'` to place it under another (left out, it goes under the depth numbers and owner names). `data: {srcs, z, min}` loads ArcGIS sources in map squares, like those in config.js, and makes them part of offline downloads; its source is named after `id`. `show()` runs when the layer is on at start and each time it is switched on. |
+| `App.on('ready', fn)` | The map can take sources and layers. Runs at once if it already can. |
+| `App.on('fix', fn)` | Each GPS position: `{at: [lng, lat], acc, mph, heading, t}`. `acc` is metres; `mph` and `heading` can be null. |
+| `App.on('hide', fn)`, `App.on('online', fn)` | The app went to the background; signal came back. |
+| `App.tap(order, fn)` | Map taps, lowest order first. `fn({at, point, box, event})` returns true if it used the tap. Built in: trails and roads 100, property 200, depth 300, land 400. Use 10 while a mode such as measuring is active, 50 for your own map items. |
+| `App.action(kind, fn)` | Adds a button to a details sheet. `kind` is `pin`, `parcel`, `line` (trail or road) or `track`. `fn(item)` returns an element or null. `item.at` is `[lng, lat]`; pins and tracks are the saved record itself (a track has `segs`, no `at`), the others have `feature`. |
+| `App.saved(order, fn)` | Adds a section to Saved. `fn` returns an array of elements and can be async. Pins 100, tracks 200, backup 900. |
+| `App.backup(key, {get, set})` | Adds `key` to Export and Restore. `get()` returns the data, `set(data)` puts it back. A key missing from an old backup is skipped. |
+
+Helpers from `app.js`: `open(...elements)`, `shut()`, `el`, `btn`, `facts`, `say`, `get/put/del/all`
+(phone storage), `pref/keep` (settings), `map`, `fix`, `miles`, `setMode`, `startGps`, `saveFile`.
+
+Rules that protect saved data: keep the database name `northwoods`, its version and its four
+stores. Add optional fields to pins and tracks; never rename or remove one. Keep the backup's
+`app: 'northwoods'`.

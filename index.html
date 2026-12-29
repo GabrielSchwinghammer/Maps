@@ -7,8 +7,9 @@
 <title>Land, Lake &amp; Trail</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="app.css">
+<!-- The list of scripts and styles is in files.js. This page should rarely need to change. -->
+<script src="files.js"></script>
+<script>APP_FILES.styles.forEach(f => document.write(`<link rel="stylesheet" href="${f}?v=${APP_FILES.version}">`));</script>
 </head>
 <body>
 <div id="map"></div>
@@ -18,12 +19,7 @@
 </button>
 <div id="status" class="status" role="status" hidden></div>
 
-<nav class="rail" aria-label="Map tools">
-  <button id="bLayers" aria-label="Layers"><svg viewBox="0 0 24 24"><path d="M12 3 2 8.500l10 5.5 10-5.500zM3 13l9 5 9-5M3 17l9 5 9-5"/></svg>Layers</button>
-  <button id="bPin" aria-label="Drop a pin"><svg viewBox="0 0 24 24"><path d="M12 22s7-7.2 7-12.500A7 7 0 0 0 5 9.500C5 14.8 12 22 12 22z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Pin</button>
-  <button id="bTrack" aria-label="Record track"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle class="dot" cx="12" cy="12" r="4"/></svg><span>Record</span></button>
-  <button id="bMore" aria-label="Saved places and offline maps"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg>Saved</button>
-</nav>
+<nav id="rail" class="rail" aria-label="Map tools"></nav>
 <button id="bGps" class="gps" aria-label="Show my location"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg></button>
 <div id="speed" class="speed" hidden><b>0</b> mph</div>
 
@@ -32,8 +28,6 @@
   <div id="sheetBody"></div>
 </section>
 
-<script src="vendor/maplibre-gl.js"></script>
-<script src="config.js"></script>
-<script src="app.js"></script>
+<script>APP_FILES.scripts.forEach(f => document.body.append(Object.assign(document.createElement('script'), { src: `${f}?v=${APP_FILES.version}`, async: false })));</script>
 </body>
 </html>
