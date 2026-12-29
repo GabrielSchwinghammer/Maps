@@ -23,8 +23,14 @@ maplibregl.addProtocol('saved', async (p, ac) => ({ data: await tile(p.url.repla
 // Close-up photos: the state server cuts any square we ask for. 512 px per square keeps them sharp on phone screens.
 const CLOSE = CONFIG.closeup, CLOSE_Z = [CLOSE.fromZoom + 1, 18];
 function closeUrl(z, x, y) { const R = 20037508.342789, s = 2 * R / 2 ** z, b = [x * s - R, R - (y + 1) * s, (x + 1) * s - R, R - y * s].map(n => n.toFixed(3));
-  return `${CLOSE.url}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${CLOSE.layers}&STYLES=&CRS=EPSG:3857&BBOX=${b}&WIDTH=512&HEIGHT=512&FORMAT=${COUNTIES.covers(cellBox([z, x, y])) === 'all' ? 'image/jpeg' : 'image/png&TRANSPARENT=TRUE'}`; }   // see-through past the state line
-maplibregl.addProtocol('closeup', async (p, ac) => ({ data: await tile(closeUrl(...p.url.replace('closeup://', '').split('/').map(Number)), ac.signal) }));
+  return `${CLOSE.url}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${CLOSE.layers}&STYLES=&CRS=EPSG:3857&BBOX=${b}&WIDTH=512&HEIGHT=512&FORMAT=image/jpeg`; }
+// The photos are plain white past the state line. Squares outside Minnesota are skipped, and white is made see-through in
+// squares on the line, so the normal satellite map shows there instead.
+async function seeThrough(data) { try { const im = await createImageBitmap(new Blob([data])), c = el('canvas', { width: im.width, height: im.height }), g = c.getContext('2d'); g.drawImage(im, 0, 0);
+  const px = g.getImageData(0, 0, c.width, c.height), d = px.data; for (let i = 0; i < d.length; i += 4) if (d[i] > 248 && d[i + 1] > 248 && d[i + 2] > 248) d[i + 3] = 0; g.putImageData(px, 0, 0);
+  return await (await new Promise(ok => c.toBlob(ok, 'image/png'))).arrayBuffer(); } catch { return data; } }
+const photoAt = c => COUNTIES.covers(cellBox(c)), CLEAR = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+maplibregl.addProtocol('closeup', async (p, ac) => { const c = p.url.replace('closeup://', '').split('/').map(Number); const at = photoAt(c); if (!at) return { data: CLEAR.slice().buffer }; const data = await tile(closeUrl(...c), ac.signal); return { data: at === 'edge' ? await seeThrough(data) : data }; });
 
 /* ---------- small helpers ---------- */
 const clean = v => v == null || v === false ? '' : String(v).replace(/\s+/g, ' ').trim();
@@ -237,7 +243,7 @@ function areaJobs() { const b = map.getBounds(), box = [b.getWest(), b.getSouth(
   for (let z = 9; z <= 16; z++) cellsFor(box, z).forEach(([, x, y]) => jobs.push(() => tile(base.replace('{z}', z).replace('{x}', x).replace('{y}', y))));
   // Close-up squares are added a zoom level at a time while the download stays a reasonable size.
   const images = jobs.length; let close = 0, closeTo = 0;
-  if (ui.base === 'imagery' && hits(box, CLOSE.bbox)) for (let z = CLOSE_Z[0]; z <= CLOSE_Z[1]; z++) { const c = cellsFor(box, z).filter(q => hits(CLOSE.bbox, cellBox(q))); if (close + c.length > 1500) break;
+  if (ui.base === 'imagery' && hits(box, CLOSE.bbox)) for (let z = CLOSE_Z[0]; z <= CLOSE_Z[1]; z++) { const c = cellsFor(box, z).filter(photoAt); if (close + c.length > 1500) break;
     c.forEach(([, x, y]) => jobs.push(() => tile(closeUrl(z, x, y)))); close += c.length; closeTo = z; }
   for (const g in GROUPS) cellsFor(box, GROUPS[g].z).forEach(c => GROUPS[g].srcs.forEach(s => { if (!s.bbox || hits(s.bbox, cellBox(c))) jobs.push(() => cell(s, c).then(f => { if (!f) throw 0; if (g === 'parcels' && mem.size > 400) mem.delete(s.id + '/' + c.join('/')); })); }));
   return { jobs, images, close, full: closeTo === CLOSE_Z[1] }; }

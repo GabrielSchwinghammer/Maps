@@ -92,7 +92,7 @@ window.COUNTIES = (() => { const SHAPES = {
   // Built on first use, because this file loads before app.js and its helpers.
   let made; const list = () => made ||= Object.entries(SHAPES).map(([name, polys]) => { const g = { type: 'MultiPolygon', coordinates: polys.map(r => [r]) }; return { name, g, box: boxOf(g) }; });
   const at = p => list().find(c => p[0] >= c.box[0] && p[0] <= c.box[2] && p[1] >= c.box[1] && p[1] <= c.box[3] && inside(p, c.g))?.name;
-  // Is a box wholly in Minnesota, partly, or not at all? The margin covers the simplified outline.
-  const M = 0.01, covers = ([w, s, e, n]) => { const pts = [[w - M, s - M], [e + M, s - M], [w - M, n + M], [e + M, n + M], [(w + e) / 2, (s + n) / 2]].map(at), k = pts.filter(Boolean).length; return k === 5 ? 'all' : k ? 'part' : 'none'; };
+  // Is a box inside Minnesota ('in'), on or near the state line ('edge'), or outside ('')? The margin covers the simplified outline.
+  const M = 0.01, covers = ([w, s, e, n]) => { const pts = [[w - M, s - M], [e + M, s - M], [w - M, n + M], [e + M, n + M], [(w + e) / 2, (s + n) / 2]]; const k = pts.filter(at).length; return k === 5 ? 'in' : k ? 'edge' : ''; };
   return { at, covers };
 })();
