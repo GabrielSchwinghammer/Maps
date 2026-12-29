@@ -22,7 +22,7 @@ A feature is one file in `features/`, plus one line in `files.js`. You should no
 | `App.on('fix', fn)` | Each GPS position: `{at: [lng, lat], acc, mph, heading, t}`. `acc` is metres; `mph` and `heading` can be null. |
 | `App.on('hide', fn)`, `App.on('online', fn)` | The app went to the background; signal came back. |
 | `App.tap(order, fn)` | Map taps, lowest order first. `fn({at, point, box, event})` returns true if it used the tap. Built in: trails and roads 100, lakes 150, property 200, depth 300, land 400. Use 10 while a mode such as measuring is active, 50 for your own map items. |
-| `App.action(kind, fn)` | Adds a button to a details sheet. `kind` is `pin`, `parcel`, `line` (trail or road), `track` or `lake`. `fn(item)` returns an element or null. `item.at` is `[lng, lat]`; pins and tracks are the saved record itself (a track has `segs`, no `at`), the others have `feature`. |
+| `App.action(kind, fn)` | Adds a button to a details sheet. `kind` is `pin`, `parcel`, `line` (trail or road), `track`, `lake`, or `lakeinfo` (a section of its own above a lake's fish surveys; gets the same item as `lake`). `fn(item)` returns an element or null. `item.at` is `[lng, lat]`; pins and tracks are the saved record itself (a track has `segs`, no `at`), the others have `feature`. |
 | `App.saved(order, fn)` | Adds a section to Saved. `fn` returns an array of elements and can be async. Pins 100, tracks 200, backup 900. |
 | `App.backup(key, {get, set})` | Adds `key` to Export and Restore. `get()` returns the data, `set(data)` puts it back. A key missing from an old backup is skipped. |
 
