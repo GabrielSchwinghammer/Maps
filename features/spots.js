@@ -69,7 +69,7 @@
   const ft = v => Math.max(1, Math.round(v)) + ' ft';
   const KIND = { hump: 'Underwater hump', point: 'Point or bar', turn: 'Inside turn', break: 'Drop-off', hole: 'Deep hole', flat: 'Flat', slope: 'Gentle slope' };
   const title = s => `${KIND[s.kind]}, about ${ft(s.depth)}`;
-  function why(s) { const t = { hump: () => `The bottom comes up to about ${ft(s.top)} here, with at least ${ft(s.around)} between it and shore. Fish move up onto humps to feed.`,
+  function why(s) { const t = { hump: () => `The bottom comes up to about ${ft(s.top)} here, with water at least ${ft(s.around)} deep between it and shore. Fish move up onto humps to feed.`,
       point: () => `Shallower bottom sticks out toward water about ${ft(s.most)} deep. Fish follow edges like this and gather near the tip.`,
       turn: () => `The drop-off bends in toward shore here, between about ${ft(s.least)} and ${ft(s.most)}. Moving fish bunch up in the corner.`,
       break: () => `The bottom falls about ${ft(s.slope)} in every 100 ft across, so fish can change depth without going far.`,

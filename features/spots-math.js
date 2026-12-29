@@ -79,7 +79,7 @@
       if (want.wind && windward(g, i, want.wind)) { s *= 1.15; p.windy = true; }
       list.push({ ...p, kind: k, score: s }); }
     // Best first, spread out so they cover the lake, and not all the same kind when others are nearly as good.
-    list.sort((p, q) => q.score - p.score); const gap = Math.max(150, Math.min(2500, Math.sqrt(area) * g.size * .1)) / g.size, out = [], used = {};
+    list.sort((p, q) => q.score - p.score); const gap = Math.max(150, Math.min(2500, Math.sqrt(area) * g.size * .15)) / g.size, out = [], used = {};
     while (out.length < count) { let best, top = 0; for (const p of list) { if (p.score <= top) break; if (out.some(o => Math.hypot(o.x - p.x, o.y - p.y) < gap)) continue; const s = p.score * .88 ** (used[p.kind] || 0); if (s > top) { top = s; best = p; } }
       if (!best || top < .12) break; used[best.kind] = (used[best.kind] || 0) + 1; out.push(best); }
     return { shifted, range: [a, b, c, e], spots: out.map(p => ({ at: g.at(p.i), kind: p.kind, depth: p.d, top: p.kind === 'hump' ? crest(g, p) : null, around: p.around, most: p.most, least: p.least, slope: p.slope, windy: !!p.windy, score: p.score })) }; }
