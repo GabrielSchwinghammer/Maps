@@ -183,13 +183,14 @@ function sizeSheet() { const s = $('sheet'), full = isFull(); let kids = [];
   if (!full && sheet.brief) try { kids = (sheet.brief() || []).filter(Boolean); } catch (e) { console.error('Short panel problem:', e); }
   $('sheetBrief').replaceChildren(...kids); s.classList.toggle('full', full); s.classList.toggle('brief', kids.length > 0); s.style.setProperty('--short', shortMax() + 'px');
   $('grip').setAttribute('aria-label', full ? 'Show less' : 'Show more'); }
-const redrawBrief = () => { if (sheet && !$('sheet').hidden && sheet.brief && !isFull()) sizeSheet(); };
+// Function declarations, so features can check for window.panel and window.redrawBrief.
+function redrawBrief() { if (sheet && !$('sheet').hidden && sheet.brief && !isFull()) sizeSheet(); }
 // Changes the size with a slide, starting from the height it is showing now.
 function resizeTo(size, chosen, from = $('sheet').offsetHeight) { const s = $('sheet'); sheet.size = size; if (chosen) { sizes[sheet.id] = size; keep('sheet', sizes); } sizeSheet(); if (size === 'short') s.scrollTop = 0;
   if (!calm.matches && !wide.matches) s.animate([{ height: from + 'px', maxHeight: 'none' }, { height: s.offsetHeight + 'px', maxHeight: 'none' }], { duration: 180, easing: 'ease-out' }); }
 const canGrow = () => $('sheet').classList.contains('brief') || $('sheet').scrollHeight > $('sheet').clientHeight + 4;
 // Where the map stops being visible. A full panel can still grow as its contents load, so its tallest is used.
-const sheetEdge = () => { const s = $('sheet'), end = innerHeight - $('rail').offsetHeight; return s.hidden || wide.matches ? end : isFull() ? Math.min(s.offsetTop, end - innerHeight * 0.68) : s.offsetTop; };
+function sheetEdge() { const s = $('sheet'), end = innerHeight - $('rail').offsetHeight; return s.hidden || wide.matches ? end : isFull() ? Math.min(s.offsetTop, end - innerHeight * 0.68) : s.offsetTop; }
 function shut() { $('sheet').hidden = true; setPick(); }
 $('grip').onclick = () => { if (!isFull()) { if (canGrow()) resizeTo('full', true); } else if (sheet.short && $('sheet').offsetHeight > shortMax()) resizeTo('short', true); else shut(); };
 // Typing needs the room, but that doesn't count as choosing the full size.
