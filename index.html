@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17231d">
+<title>Land, Lake &amp; Trail</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="map"></div>
+
+<button id="here" class="here" hidden aria-live="polite">
+  <span class="here-k">You are on</span><span id="hereName"></span><span id="hereSub"></span>
+</button>
+<div id="status" class="status" role="status" hidden></div>
+
+<nav class="rail" aria-label="Map tools">
+  <button id="bLayers" aria-label="Layers"><svg viewBox="0 0 24 24"><path d="M12 3 2 8.500l10 5.5 10-5.500zM3 13l9 5 9-5M3 17l9 5 9-5"/></svg>Layers</button>
+  <button id="bPin" aria-label="Drop a pin"><svg viewBox="0 0 24 24"><path d="M12 22s7-7.2 7-12.500A7 7 0 0 0 5 9.500C5 14.8 12 22 12 22z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Pin</button>
+  <button id="bTrack" aria-label="Record track"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle class="dot" cx="12" cy="12" r="4"/></svg><span>Record</span></button>
+  <button id="bMore" aria-label="Saved places and offline maps"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg>Saved</button>
+</nav>
+<button id="bGps" class="gps" aria-label="Show my location"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg></button>
+<div id="speed" class="speed" hidden><b>0</b> mph</div>
+
+<section id="sheet" class="sheet" hidden aria-label="Details">
+  <button id="close" class="close" aria-label="Close">&times;</button>
+  <div id="sheetBody"></div>
+</section>
+
+<script src="vendor/maplibre-gl.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
