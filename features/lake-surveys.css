@@ -1,3 +1,7 @@
 .fs-pick{width:100%;font:inherit;padding:11px;border:1.500px solid #8c9388;border-radius:9px;background:#fff;color:inherit;margin:4px 0 10px}
 .fs-fish{border-top:1px solid var(--line);padding:9px 0}.fs-fish b{font-size:17px}.fs-up{color:var(--act);font-weight:600}.fs-down{color:#8a4b00;font-weight:600}
 #sheetBody details{border-top:1px solid var(--line)}#sheetBody summary{padding:12px 0;min-height:46px;font-weight:600;cursor:pointer}
+.fs-sum{font-size:18px;line-height:1.45;margin:6px 0 12px}.fs-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px}.fs-top b{font-size:19px}
+.fs-tag{font-size:15px;font-weight:600;border-radius:8px;padding:3px 10px;background:#e6e2d3;color:var(--ink)}.fs-tag.fs-up{background:var(--act);color:#fff}.fs-tag.fs-down{background:#f3d9b8;color:#5f3300}
+.fs-bars{display:grid;grid-template-columns:max-content 1fr max-content;gap:8px 10px;align-items:center;margin:4px 0 14px}.fs-bars span{max-width:38vw}.fs-bars i{display:block;height:14px;min-width:2px;background:var(--act);border-radius:0 4px 4px 0}.fs-bars b{font-variant-numeric:tabular-nums;text-align:right}
+#sheetBody .fs-graph h3{margin-top:14px}.fs-note{padding-top:10px;border-top:1px solid var(--line)}
