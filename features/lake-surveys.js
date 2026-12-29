@@ -95,7 +95,7 @@
     // The short panel shows just the name and the plain summary. Older versions of the panel have no short form.
     let gist = 'Getting fish surveys…'; const brief = () => [el('h2', { textContent: name }), el('p', { className: 'fs-sum', textContent: gist })], tell = t => { gist = t; if (body.isConnected) window.redrawBrief?.(); }, slide = (...kids) => window.panel ? panel({ brief }, ...kids) : open(...kids);
     setPick(); slide(el('h2', { textContent: name }), about, depth > 0 && el('p', { textContent: `Depth line where you tapped: ${depth} ft` }),
-      el('div', { className: 'btns' }, parcel ? btn('Property here', () => showParcel(parcel, at)) : null, ...extra, btn('Save as pin', () => placePin({ at, name, note: '' }))), body,
+      el('div', { className: 'btns' }, parcel ? btn('Property here', () => showParcel(parcel, at)) : null, ...extra, btn('Save as pin', () => placePin({ at, name, note: '' }))), ...App.actions('lake', { at, dow: p.dow, name, county: p.county, acres: p.acres }), body,
       el('p', {}, el('a', { href: DNR + encodeURIComponent(p.dow), target: '_blank', rel: 'noopener', textContent: 'This lake on the DNR site' })));
     const fill = async () => { tell('Getting fish surveys…'); body.replaceChildren(el('p', { textContent: 'Getting fish surveys…' })); let d;
       try { d = await load(p.dow); } catch { tell(navigator.onLine ? 'Couldn’t reach the DNR’s survey site.' : 'This lake’s surveys aren’t saved on this phone yet. Open the lake once with signal.'); body.replaceChildren(el('p', { textContent: gist }), btn('Try again', fill)); return; }
