@@ -63,6 +63,7 @@ async function download(src, box) { let out = [];
 const GROUPS = {
   parcels: { srcs: CONFIG.parcels, z: 14, min: 13 }, trails: { srcs: CONFIG.trails, z: 10, min: 8.5 },
   roads: { srcs: CONFIG.roads, z: 10, min: 9.5 }, land: { srcs: CONFIG.land, z: 10, min: 8.5 },
+  depth: { srcs: CONFIG.depth, z: 12, min: 11 },
 };
 const mem = new Map(), pending = new Map(), failed = new Map();
 async function cell(src, c, force) { const key = src.id + '/' + c.join('/');
@@ -96,13 +97,6 @@ async function refresh() { const my = ++turn, b = map.getBounds(), box = [b.getW
       try { const f = await cell(s, c); if (f) f.forEach(x => got.set(x.properties.id, finish(g, x))); else bad.add(s.name || labels[s.id]); } catch { bad.add(s.name || labels[s.id]); }
       waiting--; if (Date.now() - last > 400) paint(); }))); paint(); })); tell(); }
 
-const depthSrc = { id: 'depth', url: CONFIG.lakes.url, fields: 'abs_depth,lake_name', simplify: 0.00002, where: `dowlknum IN (${CONFIG.lakes.ids.map(i => `'${i}'`).join(',')})` };
-let depthData;
-async function loadDepth() { if (depthData) return depthData; const k = 'depth/' + CONFIG.lakes.ids.join(), old = await get('cells', k).catch(() => null);
-  if (old) return depthData = old.f; const f = (await download(depthSrc)).filter(x => x.geometry).map(x => ({ type: 'Feature', geometry: x.geometry, properties: { d: Math.abs(+x.properties.abs_depth), lake: x.properties.lake_name } }));
-  await put('cells', k, { t: Date.now(), f }).catch(() => {}); return depthData = f; }
-async function showDepth() { try { map.getSource('depth').setData({ type: 'FeatureCollection', features: await loadDepth() }); } catch { say('Couldn’t load lake depths. They’ll load next time you have signal.'); } }
-
 /* ---------- map ---------- */
 const pref = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return d; } }, keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const layers = pref('layers', { parcels: true, owners: true, trails: true, roads: true, land: true, depth: true }), ui = pref('ui', { base: 'imagery', center: CONFIG.home.center, zoom: CONFIG.home.zoom });
@@ -118,7 +112,7 @@ const map = new maplibregl.Map({ container: 'map', center: ui.center, zoom: ui.z
     { id: 'closeup', type: 'raster', source: 'closeup', minzoom: CLOSE.fromZoom, layout: { visibility: ui.base === 'imagery' ? 'visible' : 'none' } },
     { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': LAND, 'fill-opacity': 0.28 } },
     { id: 'parcels-hit', type: 'fill', source: 'parcels', minzoom: 13, paint: { 'fill-opacity': 0 } },
-    { id: 'depth', type: 'line', source: 'depth', minzoom: 10, paint: { 'line-color': ['interpolate', ['linear'], ['get', 'd'], 0, '#d9f6ff', 15, '#74d4f7', 40, '#3b9cf0', 120, '#a48bff'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 15, 1.8] } },
+    { id: 'depth', type: 'line', source: 'depth', minzoom: 11, paint: { 'line-color': ['interpolate', ['linear'], ['get', 'd'], 0, '#d9f6ff', 15, '#74d4f7', 40, '#3b9cf0', 120, '#a48bff'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 15, 1.8] } },
     { id: 'parcels', type: 'line', source: 'parcels', minzoom: 13, paint: { 'line-color': '#ffdf3d', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.7, 17, 2.4] } },
     { id: 'pick', type: 'line', source: 'pick', paint: { 'line-color': '#fff', 'line-width': 4 } },
     { id: 'roads-c', type: 'line', source: 'roads', paint: { 'line-color': '#3b2c10', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 2, 15, 7] }, layout: { 'line-cap': 'round' } },
@@ -186,7 +180,7 @@ App.layer({ id: 'owners', order: 20, label: 'Owner names', sub: 'Zoom in further
 App.layer({ id: 'trails', order: 30, label: 'Off-road trails', sub: 'DNR and Forest Service', color: LINE.trails, layers: ['trails', 'trails-c'] });
 App.layer({ id: 'roads', order: 40, label: 'Forest roads', sub: 'State and national forest', color: '#c9a227', layers: ['roads', 'roads-c'] });
 App.layer({ id: 'land', order: 50, label: 'Public land', sub: 'Green federal, blue state, purple local', color: '#4d9f45', fill: true, layers: ['land'] });
-App.layer({ id: 'depth', order: 60, label: 'Lake depth', sub: 'Little Wolf and Cass Lake, in feet', color: '#3b9cf0', layers: ['depth', 'depth-n'], show: showDepth });
+App.layer({ id: 'depth', order: 60, label: 'Lake depth', sub: 'Lakes the DNR has mapped, in feet', color: '#3b9cf0', layers: ['depth', 'depth-n'] });
 function layersPanel() { const bases = el('div', { className: 'btns' });
   const draw = () => bases.replaceChildren(...Object.entries(CONFIG.basemaps).map(([k, b]) => { const x = btn(b.label, () => { ui.base = k; keep('ui', ui); applyLayers(); draw(); }); x.setAttribute('aria-pressed', ui.base === k); return x; })); draw();
   open(el('h2', { textContent: 'Layers' }), bases, ...App.layerRows()); }
@@ -236,7 +230,7 @@ function areaJobs() { const b = map.getBounds(), box = [b.getWest(), b.getSouth(
   if (ui.base === 'imagery' && hits(box, CLOSE.bbox)) for (let z = CLOSE_Z[0]; z <= CLOSE_Z[1]; z++) { const c = cellsFor(box, z).filter(q => hits(CLOSE.bbox, cellBox(q))); if (close + c.length > 1500) break;
     c.forEach(([, x, y]) => jobs.push(() => tile(closeUrl(z, x, y)))); close += c.length; closeTo = z; }
   for (const g in GROUPS) cellsFor(box, GROUPS[g].z).forEach(c => GROUPS[g].srcs.forEach(s => { if (!s.bbox || hits(s.bbox, cellBox(c))) jobs.push(() => cell(s, c).then(f => { if (!f) throw 0; if (g === 'parcels' && mem.size > 400) mem.delete(s.id + '/' + c.join('/')); })); }));
-  jobs.push(loadDepth); return { jobs, images, close, full: closeTo === CLOSE_Z[1] }; }
+  return { jobs, images, close, full: closeTo === CLOSE_Z[1] }; }
 function saveArea() { const { jobs, images, close, full } = areaJobs(), big = images > 4000; let stop = false;
   const bar = el('progress', { max: jobs.length, value: 0 }), note = el('p', { className: 'mute', textContent: big ? 'That’s too much for one download. Zoom in and try again.' : `Saves the ${CONFIG.basemaps[ui.base].label.toLowerCase()} map, property lines, trails and land for what’s on screen, about ${Math.max(1, Math.round(images * 0.02 + close * 0.04))} MB of map images plus property data.${ui.base !== 'imagery' ? '' : full ? ' Includes the sharpest close-up photos.' : ' To include the sharpest close-up photos, zoom in and save a smaller area.'}` });
   const go = btn('Download this view', async () => { go.remove(); bar.hidden = false; let bad = 0; navigator.storage?.persist?.(); await awake(); await pool(jobs, 6, async j => { if (stop) return; try { await j(); } catch { bad++; } bar.value++; });

@@ -67,7 +67,11 @@ window.CONFIG = {
       map: p => ({ id: 'p' + p.OBJECTID, mt: p.Mang_Type, name: p.Unit_Nm || p.Loc_Nm, access: p.Pub_Access, manager: p.Mang_Name }) },
   ],
 
-  // Lakes with depth contours: add a lake by adding its DNR lake number (8 digits).
-  lakes: { ids: ['11050500', '04003000'], url: GDRS + 'us_mn_state_dnr/water_lake_bathymetry/MapServer/0' },
+  // Depth contours for every lake the DNR has mapped, loaded for the area on screen.
+  depth: [
+    { id: 'depth', name: 'lake depths', url: GDRS + 'us_mn_state_dnr/water_lake_bathymetry/MapServer/0',
+      fields: 'objectid,abs_depth,lake_name', simplify: 0.00002,
+      map: p => ({ id: 'd' + p.objectid, d: Math.abs(+p.abs_depth), lake: p.lake_name }) },
+  ],
 };
 function dates(v, d) { return v ? v + (d && d !== '01/01-12/31' ? ' ' + d : '') : null; }

@@ -9,8 +9,7 @@ and go to http://localhost:8000
 
 On the phone: open the https address in Chrome, then menu > Add to Home screen.
 
-Customize: config.js holds the start location, data sources, base maps and lakes.
-To add a lake, put its 8-digit DNR lake number in lakes.ids.
+Customize: config.js holds the start location, data sources, base maps and lake depths.
 After changing any file, raise the version number in files.js by one.
 
 Add a feature: see FEATURES.md.
