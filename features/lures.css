@@ -1,0 +1,7 @@
+.lures b{font-weight:650}.lures h4{font-size:16px;margin:18px 0 6px}
+.lure{display:grid;grid-template-columns:116px 1fr;gap:6px 12px;align-items:center;border-top:1px solid var(--line);padding:10px 0}.lure>*{min-width:0}
+.lure small{display:block;color:var(--mute);font-size:14px;margin-top:2px}.lure p{grid-column:1/-1;margin:0}
+.lure-pic svg,.jig-pic svg{display:block;width:100%;height:auto;border-radius:9px;background:#d5e6ea}
+.jig-pic text{fill:var(--ink);stroke:none;font-size:15px;font-weight:650;opacity:.35}.jig-pic text.on{opacity:1}
+.jig-steps{margin:0 0 10px;padding-left:22px}.jig-steps li{margin:0 0 7px}.jig-move p{margin-top:6px}
+.jig-for{background:#e6e2d3;border-radius:9px;padding:10px 12px}
