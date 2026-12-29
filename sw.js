@@ -13,3 +13,7 @@ self.addEventListener('fetch',e=>{
     const saved=async()=>(await c.match(e.request))||c.match(e.request,{ignoreSearch:true});
     try{return await Promise.race([net,new Promise((_,n)=>setTimeout(n,4000))])}catch{return (await saved())||net}})());
 });
+// Fishing alerts, sent by the scheduled job in .github/workflows/fishing-alerts.yml.
+self.addEventListener('push',e=>{let m={};try{m=e.data.json()}catch{}
+  e.waitUntil(self.registration.showNotification(m.title||'Fishing alert',{body:m.body||'Open the app to see conditions.',tag:m.tag,icon:'icon-192.png'}))});
+self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(self.clients.matchAll({type:'window'}).then(w=>w[0]?w[0].focus():self.clients.openWindow('./')))});

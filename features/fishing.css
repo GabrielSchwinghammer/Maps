@@ -1,0 +1,2 @@
+.fish-now{font-size:20px;margin:10px 0 4px}.fish-now b{font-size:40px;line-height:1;font-variant-numeric:tabular-nums}
+.baro{width:100%;height:auto;display:block;touch-action:pan-y;fill:none}.baro text{fill:var(--mute);stroke:none;font-size:11px}.baro .grid{stroke:var(--line);stroke-width:1}.baro .line{stroke:var(--act);stroke-width:2}.baro .next{stroke-dasharray:4 4}.baro .cross{stroke:var(--mute);stroke-width:1}.baro .mark{fill:var(--act);stroke:var(--panel);stroke-width:2}.baro-read{margin:0 0 4px;font-variant-numeric:tabular-nums}
