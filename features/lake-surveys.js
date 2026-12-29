@@ -53,6 +53,9 @@
       set && el('p', { className: 'mute', textContent: '“Usual” is the DNR’s normal range for similar lakes. Gill nets do best on walleye, pike and perch; trap nets on sunfish and crappie.' })].filter(Boolean); }
 
   const nameOf = p => { const n = clean(p.name); return !n ? 'Unnamed lake' : /\blake\b|\(/i.test(n) ? n : n + ' Lake'; };
+  // What other features get when they add a button to a lake's panel. App.lakeAt gives the same for a point on the screen.
+  const item = (p, at) => ({ at, dow: p.dow, name: nameOf(p), acres: p.acres, county: clean(p.county), surveys: () => load(p.dow) });
+  App.lakeAt = (point, at) => { const l = rendered(point, { layers: ['fishlakes-f'] }).sort((a, b) => a.properties.acres - b.properties.acres)[0]; return l && item(l.properties, at); };
   // Ahead of property (200) and depth lines (300): lake parcels would otherwise take every tap. Both stay one tap away.
   App.tap(150, ({ at, point, box }) => { if (!layers.fishlakes) return false;
     const lake = rendered(point, { layers: ['fishlakes-f'] }).sort((a, b) => a.properties.acres - b.properties.acres)[0]; if (!lake) return false;
@@ -64,7 +67,7 @@
     // Buttons other features add for this spot, such as state land. The pin button there names the parcel, so the lake has its own.
     const extra = App.actions('parcel', { at, feature: parcel || { properties: {} } }).filter(b => b.textContent !== 'Save as pin');
     setPick(); open(el('h2', { textContent: name }), about, depth > 0 && el('p', { textContent: `Depth line where you tapped: ${depth} ft` }),
-      el('div', { className: 'btns' }, parcel ? btn('Property here', () => showParcel(parcel, at)) : null, ...extra, btn('Save as pin', () => placePin({ at, name, note: '' }))), body,
+      el('div', { className: 'btns' }, ...App.actions('lake', item(p, at)), parcel ? btn('Property here', () => showParcel(parcel, at)) : null, ...extra, btn('Save as pin', () => placePin({ at, name, note: '' }))), body,
       el('p', {}, el('a', { href: DNR + encodeURIComponent(p.dow), target: '_blank', rel: 'noopener', textContent: 'This lake on the DNR site' })));
     const fill = async () => { body.replaceChildren(el('p', { textContent: 'Getting fish surveys…' })); let d;
       try { d = await load(p.dow); } catch { body.replaceChildren(el('p', { textContent: navigator.onLine ? 'Couldn’t reach the DNR’s survey site.' : 'This lake’s surveys aren’t saved on this phone yet. Open the lake once with signal.' }), btn('Try again', fill)); return; }
