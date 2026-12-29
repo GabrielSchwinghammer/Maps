@@ -47,7 +47,7 @@ window.CONFIG = {
   trails: [
     { id: 'ohv', url: GDRS + 'us_mn_state_dnr/trans_ohv_trails_mn/FeatureServer/0', fields: '*',
       map: p => ({ id: 'o' + p.objectid, kind: 'trail', name: p.trail_name || p.segment_name, src: 'MN DNR trail',
-        info: [['Class 1 ATV', p.atv_class_1], ['Class 2 ATV', p.atv_class_2], ['Motorcycle', p.off_highway_motorcycle], ['Off-road vehicle', p.off_road_vehicle], ['Surface', p.surface_type], ['Width', p.trail_width]] }) },
+        info: [['Class 1 ATV', yes(p.atv_class_1)], ['Class 2 ATV', yes(p.atv_class_2)], ['Motorcycle', yes(p.off_highway_motorcycle)], ['Off-road vehicle', yes(p.off_road_vehicle)], ['Surface', p.surface_type], ['Width', p.trail_width]] }) },
     { id: 'fstrail', url: USFS + '2', fields: '*',
       map: p => ({ id: 't' + p.objectid, kind: 'trail', name: p.name || p.id, src: 'Forest Service trail',
         info: [['Season', p.seasonal], ['ATV', dates(p.atv, p.atv_datesopen)], ['Motorcycle', dates(p.motorcycle, p.motorcycle_datesopen)]] }) },
@@ -75,3 +75,5 @@ window.CONFIG = {
   ],
 };
 function dates(v, d) { return v ? v + (d && d !== '01/01-12/31' ? ' ' + d : '') : null; }
+// The DNR marks an allowed use with an X.
+function yes(v) { return /^[xy]/i.test(v || '') ? 'Yes' : v; }

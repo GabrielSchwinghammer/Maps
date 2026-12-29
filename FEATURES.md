@@ -29,6 +29,9 @@ A feature is one file in `features/`, plus one line in `files.js`. You should no
 Helpers from `app.js`: `open(...elements)`, `shut()`, `el`, `btn`, `facts`, `say`, `get/put/del/all`
 (phone storage), `pref/keep` (settings), `map`, `fix`, `miles`, `setMode`, `startGps`, `saveFile`.
 
+The trail finder (`features/find-trails.js`) groups every trail in `CONFIG.trails` by name. A new trail
+source there shows up in the list by itself; add its box to `AREA` and its columns to `COLS`.
+
 Rules that protect saved data: keep the database name `northwoods`, its version and its four
 stores. Add optional fields to pins and tracks; never rename or remove one. Keep the backup's
 `app: 'northwoods'`.
