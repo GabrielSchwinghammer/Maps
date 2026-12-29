@@ -14,13 +14,14 @@
     ama: { chip: 'Aquatic areas', one: 'Aquatic management area', color: '#2ed3bd', rule: 'Only some aquatic management areas allow hunting. Check the signs or ask the DNR about this one first.', link: ['Aquatic area uses', 'https://www.dnr.state.mn.us/amas'] },
     park: { chip: 'State parks', one: 'State park', color: '#ff5f57', rule: 'Most state parks are closed to hunting, apart from special hunts that need a permit.', link: ['Hunting in state parks', 'https://www.dnr.state.mn.us/state-parks/hunting.html'] },
   };
+  const MAIN = ['wma', 'forest', 'units', 'wia'];
   const FROM = { wma: 'wildlife areas', forest: 'state forests', units: 'natural areas and parks', wia: 'walk-in land', open: 'park hunting areas', lots: 'WMA parking' };
   const polysOf = g => g.type === 'Polygon' ? [g.coordinates] : g.coordinates, fc = features => ({ type: 'FeatureCollection', features });
   const inBox = (p, b) => p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3];
   const acresText = a => a >= 1 ? Math.round(a).toLocaleString('en-US') + (Math.round(a) === 1 ? ' acre' : ' acres') : a > 0 ? 'Under 1 acre' : '';
 
   /* ---------- the list ---------- */
-  let places = null, missing = [], loading = null, arrived = null;
+  let places = null, dist = { from: null, d: new Map() }, missing = [], loading = null, arrived = null;
   async function part(s) { const k = KEY + s.id, old = await get('kv', k).catch(() => null);
     if (old && (!navigator.onLine || Date.now() - old.t < CONFIG.refreshDays * DAY)) return old.list;
     try { const list = (await download(s)).filter(f => f.geometry).map(f => ({ ...s.map(f.properties), g: f.geometry }));
@@ -33,22 +34,29 @@
     for (const r of big[0]) for (let i = 1; i < r.length; i++) { const [a, b] = [r[i - 1], r[i]]; if ((a[1] > y) !== (b[1] > y)) xs.push(a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); }
     xs.sort((a, b) => a - b); let best = [big[0][0][0][0], big[0][0][0][0]]; for (let i = 1; i < xs.length; i += 2) if (xs[i] - xs[i - 1] > best[1] - best[0]) best = [xs[i - 1], xs[i]];
     return best[0] === best[1] ? big[0][0][0] : [(best[0] + best[1]) / 2, y]; }
+  // Big places cross county lines, so look at points all around the edge. The county with the most comes first.
+  function countiesOf(o) { const n = new Map(), add = p => { const c = COUNTIES.at(p); if (c) n.set(c, (n.get(c) || 0) + 1); }; add(o.dot); if (o.acres > 1000) { const all = o.segs.flat(), step = Math.max(1, Math.ceil(all.length / 60)); for (let i = 0; i < all.length; i += step) add(all[i]); }
+    // One stray point is usually just the rough county outline.
+    return [...n].filter(([, k]) => k > 1 || n.size === 1).sort((a, b) => b[1] - a[1]).map(([c]) => c); }
+  const countyText = o => o.county + (o.counties.length > 1 ? ' counties' : ' County');
   // Several shapes with one name close together are one place, except the unnamed forestry parcels.
   function build(got) { const lots = new Map(), byName = new Map(), out = [];
     for (const l of got.get('lots') || []) lots.set(l.code, [...(lots.get(l.code) || []), l.g.coordinates]);
-    for (const s of ['wma', 'forest', 'units', 'wia']) for (const p of got.get(s) || []) { const box = boxOf(p.g), key = p.k + '|' + clean(p.name).toLowerCase(), old = p.k !== 'other' && (byName.get(key) || []).find(o => near(o.box, box));
+    for (const s of MAIN) for (const p of got.get(s) || []) { const box = boxOf(p.g), key = p.k + '|' + clean(p.name).toLowerCase(), old = p.k !== 'other' && (byName.get(key) || []).find(o => near(o.box, box));
       if (old) { if (old.sizes.has(+p.acres)) continue; old.sizes.add(+p.acres); old.acres += +p.acres || 0; old.box = joinBox(old.box, box); old.g = { type: 'MultiPolygon', coordinates: [...polysOf(old.g), ...polysOf(p.g)] }; old.blocked &&= p.blocked; continue; }
       const o = { ...p, i: 0, acres: +p.acres || 0, sizes: new Set([+p.acres]), box, lots: (p.code && lots.get(p.code)) || [] }; out.push(o); if (p.k !== 'other') byName.set(key, [...(byName.get(key) || []), o]); }
     const first = s => clean(s).toLowerCase().split(/[\s/]/)[0];
     for (const h of got.get('open') || []) { const b = boxOf(h.g), o = out.find(x => x.k === 'park' && first(x.name) === first(h.name) && hits(x.box, b)); if (o) o.open = h; }
-    out.forEach((o, i) => { o.i = i; o.dot = middle(o.g); o.segs = polysOf(o.g).flat(); o.county = COUNTIES.at(o.dot) || ''; o.kind = o.k === 'park' && o.unit ? o.unit.charAt(0) + o.unit.slice(1).toLowerCase() : KINDS[o.k].one;
+    out.forEach((o, i) => { o.i = i; o.dot = middle(o.g); o.segs = polysOf(o.g).flat(); o.counties = countiesOf(o); o.county = o.counties.length > 2 ? `${o.counties[0]} and ${o.counties.length - 1} other` : o.counties.join(' and '); o.kind = o.k === 'park' && o.unit ? o.unit.charAt(0) + o.unit.slice(1).toLowerCase() : KINDS[o.k].one;
       o.name = o.k === 'other' ? 'State forest land' : tidy(o.name) + (o.k === 'forest' ? ' State Forest' : o.k === 'sna' ? ' SNA' : o.k === 'park' ? ' ' + o.unit : '');
-      o.find = [o.name, o.kind, o.k === 'forest' || o.k === 'other' ? 'woods' : '', o.county && o.county + ' county', o.town, ...(o.game || [])].join(' ').toLowerCase(); });
+      o.find = [o.name, o.kind, o.k === 'forest' || o.k === 'other' ? 'woods' : '', ...o.counties.map(c => c + ' county'), o.town, ...(o.game || [])].join(' ').toLowerCase(); });
     return out; }
   function load() { if (places && !missing.length) return Promise.resolve(places);
-    return loading ||= (async () => { const bad = [], got = new Map(); await Promise.all(CONFIG.stateland.map(async s => { try { got.set(s.id, await part(s)); } catch { bad.push(s.id); } }));
-      if (['wma', 'forest', 'units', 'wia'].some(k => got.has(k))) { places = build(got); draw(got.get('open') || []); }
-      missing = bad; arrived?.(); return places; })().finally(() => loading = null); }
+    return loading ||= (async () => { const bad = [], got = new Map(); let left = CONFIG.stateland.length;
+      // Show each kind as it arrives, so one slow reply doesn't hold up the rest.
+      const show = () => { places = build(got); dist = { from: null, d: new Map() }; draw(got.get('open') || []); arrived?.(); };
+      await Promise.all(CONFIG.stateland.map(async s => { try { got.set(s.id, await part(s)); } catch { bad.push(s.id); return; } left--; if (left && MAIN.includes(s.id)) show(); }));
+      if (MAIN.some(k => got.has(k))) show(); missing = bad; arrived?.(); return places; })().finally(() => loading = null); }
 
   /* ---------- on the map ---------- */
   const draw = open => { map.getSource('stateland')?.setData(fc(places.map(o => ({ type: 'Feature', properties: { k: o.k }, geometry: o.g }))));
@@ -74,17 +82,17 @@
   const link = ([t, href]) => el('p', {}, el('a', { href, target: '_blank', rel: 'noopener', textContent: t }));
   function showPlace(o, listed) { const K = KINDS[o.k], here = fix?.at, d = here && off(o, here), from = here || o.dot;
     const lot = o.lots.length ? o.lots.reduce((a, b) => miles(from, b) < miles(from, a) ? b : a) : null, spot = lot || (here && d ? nearest(o.segs, here).at : o.dot), about = clean(o.about), web = /^https?:\/\//i.test(o.web || '') ? o.web.replace(/^http:/, 'https:') : '';
-    open(listed && btn('Back to list', finder, 'mini-back'), el('h2', { textContent: o.name }), el('p', { textContent: [acresText(o.acres), o.county && o.county + ' County', here && (d < 0.1 ? 'right here' : milesText(d) + ' from you')].filter(Boolean).join(', ') }), el('p', { className: 'mute', textContent: o.kind }),
+    open(listed && btn('Back to list', finder, 'mini-back'), el('h2', { textContent: o.name }), el('p', { textContent: [acresText(o.acres), o.county && countyText(o), here && (d < 0.1 ? 'right here' : milesText(d) + ' from you')].filter(Boolean).join(', ') }), el('p', { className: 'mute', textContent: o.kind }),
       o.refuge && el('p', { className: 'warn', textContent: 'All or part of this is a wildlife sanctuary, which can be closed to everyone for part of the year.' }), clean(o.limits) && el('p', { className: 'warn', textContent: clean(o.limits) }), o.blocked && el('p', { className: 'warn', textContent: 'The DNR lists no way in without crossing someone else’s land.' }),
       el('p', { textContent: o.open ? `Part of it is open by law, shown with a dashed line: ${clean(o.open.about).toLowerCase()}, about ${acresText(o.open.acres)}. The rest is closed apart from special hunts that need a permit.` : K.rule }), link(K.link),
-      facts([['DNR lists it for', (o.game || []).join(', ')], ['Nearest town', o.town], ['Getting there', o.way], ['Access', o.access], ['Notes', about], ['Contact', o.contact]]),
       el('div', { className: 'btns' }, here && btn(lot ? 'Guide me to parking' : 'Guide me to it', () => Guide.to(spot, o.name), 'go'), directions(spot)),
       el('p', { className: 'mute', textContent: lot ? 'Directions go to a DNR parking lot.' : d === 0 || !here ? 'Directions go to a point inside it, which may not be on a road.' : 'Directions go to the closest edge, which may not be on a road or a public way in.' }),
+      facts([['DNR lists it for', (o.game || []).join(', ')], ['Nearest town', o.town], ['Getting there', o.way], ['Access', o.access], ['Notes', about], ['Contact', o.contact]]),
       web && link(['DNR page for this place', web]), link(['Current hunting regulations', HUNT]), el('p', { className: 'mute', textContent: 'Boundaries are approximate. Check seasons, licenses and posted signs before you hunt.' }));
     setPick({ type: 'Feature', properties: {}, geometry: o.g }); frame(o.box); }
 
   /* ---------- the list panel ---------- */
-  const pick = pref('landfinder', { k: '', sort: 'me' }); let words = '', count = PAGE, dist = { from: null, d: new Map() };
+  const pick = pref('landfinder', { k: '', sort: 'me' }); let words = '', count = PAGE;
   async function finder() { setPick(); const body = el('div'), box = el('input', { type: 'text', id: 'lq', value: words, placeholder: 'Name, county, town or game', autocomplete: 'off', ariaLabel: 'Search state land', oninput: () => { words = box.value; count = PAGE; list(); } });
     const chips = el('div', { className: 'btns chips', role: 'group', ariaLabel: 'Type of land' }), sorts = { ...(fix ? { me: 'Nearest to me' } : {}), map: 'Nearest to map center', big: 'Largest', name: 'A to Z' };
     const by = () => sorts[pick.sort] ? pick.sort : 'map', sort = el('select', { id: 'ls', ariaLabel: 'Sort state land', onchange: () => { pick.sort = sort.value; keep('landfinder', pick); count = PAGE; list(); } }, ...Object.entries(sorts).map(([k, v]) => el('option', { value: k, textContent: v }))); sort.value = by();
@@ -95,7 +103,7 @@
       found.sort((a, b) => by() === 'big' ? b.acres - a.acres : by() === 'name' ? a.name.localeCompare(b.name, 'en', { numeric: true }) : far(a) - far(b));
       body.replaceChildren(...[missing.length && el('p', { className: 'mute', textContent: `Couldn’t reach the DNR for ${missing.map(m => FROM[m]).join(', ')}. Open this again to retry.` }),
         el('div', { className: 'found-n' }, el('span', { className: 'mute', textContent: found.length.toLocaleString('en-US') + (found.length === 1 ? ' place' : ' places') }), found.length > 0 && el('button', { className: 'mini', textContent: 'Show all on map', onclick: () => { if (!layers.stateland) { layers.stateland = true; keep('layers', layers); applyLayers(); } shut(); frame(found.map(o => o.box).reduce(joinBox)); } })),
-        ...found.slice(0, count).map(o => el('button', { className: 'trail-row', onclick: () => showPlace(o, true) }, el('span', {}, o.name, el('small', { textContent: [o.kind, acresText(o.acres), o.county && o.county + ' County'].filter(Boolean).join(', ') })), el('span', { className: 'trail-d', title: 'Distance' + whose, textContent: milesText(far(o)) }))),
+        ...found.slice(0, count).map(o => el('button', { className: 'trail-row', onclick: () => showPlace(o, true) }, el('span', {}, o.name, el('small', { textContent: [o.kind, acresText(o.acres), o.county && countyText(o)].filter(Boolean).join(', ') })), el('span', { className: 'trail-d', title: 'Distance' + whose, textContent: milesText(far(o)) }))),
         found.length > count && btn('Show more', () => { count += PAGE; list(); }), !found.length && el('p', { textContent: 'Nothing matches. Try fewer words, or All.' }),
         el('p', { className: 'mute', textContent: `Distances are straight line${whose}.${pick.k ? '' : ' Smaller state parcels without a name are under Other forest land.'} Being listed here doesn’t mean a place is open to hunting. Tap one for its rules.` })].filter(Boolean)); }
     open(el('h2', { textContent: 'Find state land', className: 'find-h' }), box, chips, sort, body);
