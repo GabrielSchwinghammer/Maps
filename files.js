@@ -2,7 +2,7 @@
    To add a feature: put its file in features/, add it here, and raise the version by one.
    Raise the version after changing any file, so phones pick up the new copy. */
 self.APP_FILES = {
-  version: 4,
+  version: 5,
   styles: ['vendor/maplibre-gl.css', 'app.css', 'features/pins.css', 'features/fishing.css', 'features/navigate.css', 'features/find-trails.css'],
   scripts: [
     'vendor/maplibre-gl.js', 'config.js', 'registry.js', 'app.js',

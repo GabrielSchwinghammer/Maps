@@ -1,0 +1,46 @@
+name: Fishing alerts
+on:
+  schedule:
+    - cron: '7,37 * * * *'   # twice an hour; GitHub may start it late
+  push:                    # changing this file sends a test alert
+    branches: [main]
+    paths: [.github/workflows/fishing-alerts.yml]
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Send a test alert
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: fishing-alerts
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        run: node scripts/fishing-alert.js check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TEST: ${{ github.event_name == 'push' || inputs.test }}
+      - id: sent
+        if: steps.check.outputs.tag
+        uses: actions/cache/restore@v6
+        with:
+          path: alert.json
+          key: alert-${{ steps.check.outputs.tag }}
+          lookup-only: true
+      - id: send
+        if: steps.check.outputs.tag && steps.sent.outputs.cache-hit != 'true'
+        run: npm install --no-save --no-audit --no-fund --ignore-scripts web-push@3.6.7 && node scripts/fishing-alert.js send
+        env:
+          PUSH_SUBSCRIPTIONS: ${{ secrets.PUSH_SUBSCRIPTIONS }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+      - if: steps.send.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: alert.json
+          key: alert-${{ steps.check.outputs.tag }}
