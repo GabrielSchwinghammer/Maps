@@ -1,0 +1,10 @@
+.chips{gap:8px;margin:0 -18px 12px;padding:3px 18px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.chip{flex:none;border:1.5px solid var(--ink);background:none;border-radius:22px;padding:8px 14px;min-height:44px;font-size:15px}.chip[aria-pressed=true]{background:var(--ink);color:#fff}
+#fs{width:100%;font:inherit;color:inherit;padding:10px;min-height:46px;border:1.5px solid #8c9388;border-radius:9px;background:#fff}
+#fs:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.found-n{display:flex;align-items:center;justify-content:space-between;min-height:48px}
+.trail-row{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 0;text-align:left;background:none;border:0;border-top:1px solid var(--line)}
+.trail-row span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}.trail-row small{display:block;color:var(--mute);font-size:13px}
+.trail-d{flex:none;font-variant-numeric:tabular-nums}
+.mini-back{padding:8px 14px;min-height:44px;margin-bottom:12px}
+.find-h{min-height:40px}

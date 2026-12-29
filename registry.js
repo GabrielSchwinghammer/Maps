@@ -2,7 +2,7 @@
 /* Where features plug in. FEATURES.md explains each call. Loaded before app.js.
    A feature that fails is logged and skipped, so it can't take the map down with it. */
 window.App = (() => {
-  const BAR = 5;   // buttons on the bottom bar, besides More
+  const BAR = 6;   // buttons on the bottom bar, besides More
   const tools = [], rows = [], taps = [], actions = [], saved = [], backups = new Map(), handlers = {};
   let started = false, grid;
   const oops = (what, e) => console.error('Feature problem in ' + what + ':', e);
