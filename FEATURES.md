@@ -22,9 +22,12 @@ A feature is one file in `features/`, plus one line in `files.js`. You should no
 | `App.on('fix', fn)` | Each GPS position: `{at: [lng, lat], acc, mph, heading, t}`. `acc` is metres; `mph` and `heading` can be null. |
 | `App.on('hide', fn)`, `App.on('online', fn)` | The app went to the background; signal came back. |
 | `App.tap(order, fn)` | Map taps, lowest order first. `fn({at, point, box, event})` returns true if it used the tap. Built in: trails and roads 100, lakes 150, property 200, depth 300, land 400. Use 10 while a mode such as measuring is active, 50 for your own map items. |
-| `App.action(kind, fn)` | Adds a button to a details sheet. `kind` is `pin`, `parcel`, `line` (trail or road), `track` or `land` (state land: `item.place`, `item.at`). `fn(item)` returns an element or null. `item.at` is `[lng, lat]`; pins and tracks are the saved record itself (a track has `segs`, no `at`), the others have `feature`. |
+| `App.action(kind, fn)` | Adds a button to a details sheet. `kind` is `pin`, `parcel`, `line` (trail or road), `track`, `land` (state land: `item.place`, `item.at`), `lake`, or `lakeinfo` (a section of its own above a lake's fish surveys; gets the same item as `lake`). `fn(item)` returns an element or null. `item.at` is `[lng, lat]`; pins and tracks are the saved record itself (a track has `segs`, no `at`), the others have `feature`. |
 | `App.saved(order, fn)` | Adds a section to Saved. `fn` returns an array of elements and can be async. Pins 100, tracks 200, backup 900. |
 | `App.backup(key, {get, set})` | Adds `key` to Export and Restore. `get()` returns the data, `set(data)` puts it back. A key missing from an old backup is skipped. |
+
+A `lake` item is `{at, dow, name, acres, county, surveys()}`; `dow` is the DNR lake number and `surveys()` gets its fish surveys.
+`App.lakeAt(point, at)` gives the same for a point on the screen.
 
 Panels: on phones a panel opens short, over about the bottom third. Swiping up shows all of it, and the size is
 remembered for each button. `open(...elements)` shows a panel whose short size is just its top, so put the most
@@ -48,6 +51,10 @@ State land (`features/state-land.js`) reads `CONFIG.stateland`. It downloads the
 list and the map colors work with no signal. A new kind of land needs a source there and an entry in `KINDS`. `features/hunt-status.js` decides
 what "Huntable only" shows, and its lists need a yearly check. Keep the
 rules text general and link to the DNR: hunting rules change and differ between places.
+
+Where to fish (`features/spots.js`): each fish's depths and favorite kinds of places, by season, are in `FISH`. The places
+themselves are worked out from the DNR's depth lines in `features/spots-math.js`, which has no page code and runs in Node.
+They are rules of thumb, so keep the wording that way, and never suggest that ice is safe. Fish ids match `features/lures.js`.
 
 Rules that protect saved data: keep the database name `northwoods`, its version and its four
 stores. Add optional fields to pins and tracks; never rename or remove one. Keep the backup's
