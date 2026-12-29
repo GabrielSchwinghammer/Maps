@@ -31,10 +31,38 @@
 
   /* ---------- one survey ---------- */
   const nice = n => +n >= 10 ? String(Math.round(n)) : String(+(+n).toFixed(1)), range = s => (s || '').split('-').map(Number);
+  /* ---------- in plain words. Fixed rules on the DNR's numbers, nothing is guessed or written by AI ---------- */
+  // Fish people go after, in the order shown, each with the net that catches it best.
+  const G = 'Standard gill nets', T = 'Standard trap nets', MAIN = { WAE: G, SAR: G, NOP: G, YEP: G, BLC: T, WHC: T, BLG: T, PMK: T, HSF: T, LAT: G, LKW: G, TLC: G, RBT: G, BNT: G, BKT: G, CCF: G, WHB: G, RKB: T, MUE: 0, TME: 0, LMB: 0, SMB: 0 };
+  const PLAIN = { up: 'More than usual', same: 'About normal', down: 'Fewer than usual', none: '' };
+  const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1], low = n => /^(Chinook)/.test(n) ? n : n.charAt(0).toLowerCase() + n.slice(1);
+  function plain(s) { return Object.keys(MAIN).map(code => { const all = s.fish.filter(c => c.species === code); if (!all.length) return null;
+    const nets = all.filter(c => NETS[c.gear]), usual = c => c && range(c.quartileCount)[1] >= 0 && +c.CPUE >= 0, other = [G, T].find(g => g !== MAIN[code]), of = g => nets.find(c => c.gear === g);
+    const c = usual(of(MAIN[code])) ? of(MAIN[code]) : usual(of(other)) ? of(other) : of(MAIN[code]) || of(other), poor = !MAIN[code], sum = l => l.reduce((t, x) => t + +x.totalCatch, 0), [lo, hi] = usual(c) ? range(c.quartileCount) : [];
+    const z = stats(s.sizes[code]), mixed = sum(all) - sum(nets) > 0.2 * sum(all), n = sum(all);
+    const how = poor || !usual(c) ? 'none' : +c.CPUE > hi ? 'up' : +c.CPUE < lo ? 'down' : 'same';
+    const size = [z && z.total >= 8 && !mixed && z.lo < z.hi && `Common size ${z.a === z.b ? z.a : z.a + ' to ' + z.b} inches`, z && !(z.total >= 8 && !mixed && z.a === z.hi && z.lo < z.hi) && (z.total === 1 ? `it was ${z.hi} inches` : `biggest ${z.hi} inches`), mixed && c && +c.averageWeight >= 0.1 && `averaged ${nice(c.averageWeight)} lb in the nets`].filter(Boolean).join(', ');
+    return { code, name: FISH.get(code).name, how, poor, few: n < 8 ? `Only ${n} caught` : '', size: size.charAt(0).toUpperCase() + size.slice(1) }; }).filter(Boolean); }
+  function summary(s, fish) { const when = new Date(s.date + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }), names = how => list(fish.filter(f => f.how === how).slice(0, 3).map(f => low(f.name)));
+    const up = names('up'), same = names('same'), down = names('down'), years = Math.floor((Date.now() - new Date(s.date)) / (365.25 * DAY));
+    const said = [up && 'more ' + up, same && 'a normal amount of ' + same, down && 'fewer ' + down].filter(Boolean);
+    return [`The DNR checked this lake in ${when}.`, said.length ? `Compared with similar lakes, they found ${said.length < 2 ? said[0] : said.slice(0, -1).join('; ') + (said.length > 2 ? '; and ' : ', and ') + said[said.length - 1]}.` : fish.length ? 'There’s nothing to compare the catch with, so this only shows what was caught.' : 'None of the main game fish were counted.', years >= 8 ? `That was ${years} years ago, so it may have changed.` : ''].filter(Boolean).join(' '); }
+  const plainRow = f => el('div', { className: 'fs-fish' }, el('div', { className: 'fs-top' }, el('b', { textContent: f.name }), PLAIN[f.how] ? el('span', { className: 'fs-tag fs-' + f.how, textContent: PLAIN[f.how] }) : null),
+    [f.few, f.size].some(Boolean) ? el('div', { textContent: [f.few, f.size].filter(Boolean).join('. ') + '.' }) : null);
+  // One bar per kind of fish, longest first: how many the nets caught in all. Every bar has its number, so there is no scale.
+  function graph(s) { const n = new Map(); s.fish.filter(c => NETS[c.gear]).forEach(c => n.set(c.species, (n.get(c.species) || 0) + +c.totalCatch)); const all = [...n].sort((a, b) => b[1] - a[1]); if (all.length < 2) return null;
+    const top = all.length > 9 ? all.slice(0, 8) : all, rest = all.slice(top.length).reduce((t, x) => t + x[1], 0), rows = top.map(([c, v]) => [FISH.get(c)?.name || c, v]); if (rest) rows.push([`${all.length - top.length} other kinds`, rest]);
+    const max = Math.max(...rows.map(r => r[1]));
+    return el('div', { className: 'fs-graph' }, el('h3', { textContent: 'Fish caught in the nets' }), el('div', { className: 'fs-bars' }, ...rows.flatMap(([name, v]) => { const bar = el('i', { ariaHidden: 'true' }); bar.style.width = v / max * 100 + '%'; return [el('span', { textContent: name }), el('div', {}, bar), el('b', { textContent: v.toLocaleString('en-US') })]; }))); }
+  const HELP = [['How it works', 'The DNR sets nets in the lake, counts and measures what they catch, then compares that with similar lakes in Minnesota.'], ['More than usual', 'The nets caught more of that fish than in most similar lakes. It’s a good sign, but not a promise they’re biting.'], ['About normal', 'The catch was in the middle range for similar lakes.'], ['Fewer than usual', 'The nets caught less of that fish than in most similar lakes.'], ['Common size', 'About half of the fish they measured were in this range. The rest were smaller or bigger.'], ['Gill net', 'A wall of mesh that fish swim into and get stuck in. Best for walleye, pike and perch.'], ['Trap net', 'A net set out from shore that leads fish into a holding pen. Best for sunfish and crappie.'], ['Per net', 'The average number of that fish in each net. It shows how common the fish is, not how many live in the lake.']];
+  const help = () => HELP.map(([k, v]) => el('p', {}, el('b', { textContent: k + ': ' }), v));
+
+  /* ---------- the numbers behind it ---------- */
   // Smallest, largest and the middle half of the fish measured. The DNR pools lengths from all gear, and trawls, seines and
   // electrofishing take mostly young fish, so the middle half is left out when those are a fair share (`mixed`).
-  function sizes(l, mixed) { const c = (l?.fishCount || []).map(([i, n]) => [+i, +n]).filter(x => x[1] > 0).sort((a, b) => a[0] - b[0]), total = c.reduce((t, x) => t + x[1], 0); if (!total) return '';
-    const at = q => { let t = 0; for (const [i, n] of c) if ((t += n) >= q * total) return i; }, lo = c[0][0], hi = c[c.length - 1][0], a = at(.25), b = at(.75);
+  function stats(l) { const c = (l?.fishCount || []).map(([i, n]) => [+i, +n]).filter(x => x[1] > 0).sort((a, b) => a[0] - b[0]), total = c.reduce((t, x) => t + x[1], 0); if (!total) return null;
+    const at = q => { let t = 0; for (const [i, n] of c) if ((t += n) >= q * total) return i; }; return { total, lo: c[0][0], hi: c[c.length - 1][0], a: at(.25), b: at(.75) }; }
+  function sizes(l, mixed) { const z = stats(l); if (!z) return ''; const { total, lo, hi, a, b } = z;
     return (lo === hi ? lo + ' in' : `${lo} to ${hi} in`) + (total >= 8 && hi > lo && !mixed ? `, about half were ${a === b ? a : a + ' to ' + b} in` : '') + ` (${total.toLocaleString('en-US')} measured${mixed ? ', including small fish from other gear' : ''})`; }
   function netLine(c) { const [lo, hi] = range(c.quartileCount), n = +c.CPUE, usual = hi >= 0;
     return el('div', {}, `${NETS[c.gear]}: ` + (n >= 0 ? `${n < 0.1 ? 'under 0.1' : nice(n)} per net` : c.totalCatch + ' caught'), usual && n >= 0 ? el('span', { className: n > hi ? 'fs-up' : n < lo ? 'fs-down' : 'mute' }, ` ${n > hi ? 'above' : n < lo ? 'below' : 'within'} usual (${lo} to ${hi})`) : null, +c.averageWeight >= 0.1 ? `, average ${nice(c.averageWeight)} lb` : ''); }
@@ -48,9 +76,10 @@
   function survey(s) { const by = new Map(); s.fish.forEach(c => by.set(c.species, [...(by.get(c.species) || []), c]));
     const best = l => Math.max(0, ...l.filter(c => NETS[c.gear]).map(c => +c.CPUE)), rows = [...by].sort((a, b) => best(b[1]) - best(a[1])), game = rows.filter(r => FISH.get(r[0])?.game), rest = rows.filter(r => !FISH.get(r[0])?.game);
     const text = notes(s.notes), set = Object.keys(NETS).map(g => { const c = s.fish.find(c => c.gear === g); return c && `${Math.round(c.gearCount)} ${NETS[g].toLowerCase()}`; }).filter(Boolean).join(' and ');
-    return [el('p', { className: 'mute', textContent: s.kind + (set ? ', ' + set + ' set' : '') }), !rows.length && el('p', { textContent: text.length ? 'No catch numbers were posted for this one, only notes.' : 'The DNR hasn’t posted results for this one.' }),
-      ...game.map(r => fishRow(r, s)), more(`Other fish (${rest.length})`, rest.map(r => fishRow(r, s)), !game.length), more('DNR notes', text, !rows.length),
-      set && el('p', { className: 'mute', textContent: '“Usual” is the DNR’s normal range for similar lakes. Gill nets do best on walleye, pike and perch; trap nets on sunfish and crappie.' })].filter(Boolean); }
+    if (!rows.length) return [el('p', { className: 'fs-sum', textContent: text.length ? 'The DNR posted notes for this one, but no fish counts.' : 'The DNR hasn’t posted results for this one.' }), more('DNR notes', text, true)].filter(Boolean);
+    const fish = plain(s);
+    return [el('p', { className: 'fs-sum', textContent: summary(s, fish) }), graph(s), fish.length && el('h3', { textContent: 'Compared with similar lakes' }), ...fish.map(plainRow), fish.some(f => f.poor) && el('p', { className: 'fs-note', textContent: `Nets often miss ${list(fish.filter(f => f.poor).map(f => low(f.name)))}, so the lake may have more than this shows.` }), more('What do these words mean?', help()),
+      more('All the numbers', [el('p', { className: 'mute', textContent: s.kind + (set ? ', ' + set + ' set' : '') + '. “Usual” is the DNR’s normal range for similar lakes.' }), ...game.map(r => fishRow(r, s)), ...rest.map(r => fishRow(r, s))], !fish.length), more('DNR notes', text)].filter(Boolean); }
 
   const nameOf = p => { const n = clean(p.name); return !n ? 'Unnamed lake' : /\blake\b|\(/i.test(n) ? n : n + ' Lake'; };
   // Ahead of property (200) and depth lines (300): lake parcels would otherwise take every tap. Both stay one tap away.
@@ -63,16 +92,18 @@
     const size = [Math.round(p.acres).toLocaleString('en-US') + ' acres', clean(p.county) && clean(p.county) + ' County']; about.textContent = size.filter(Boolean).join(', ');
     // Buttons other features add for this spot, such as state land. The pin button there names the parcel, so the lake has its own.
     const extra = App.actions('parcel', { at, feature: parcel || { properties: {} } }).filter(b => b.textContent !== 'Save as pin');
-    setPick(); open(el('h2', { textContent: name }), about, depth > 0 && el('p', { textContent: `Depth line where you tapped: ${depth} ft` }),
+    // The short panel shows just the name and the plain summary. Older versions of the panel have no short form.
+    let gist = 'Getting fish surveys…'; const brief = () => [el('h2', { textContent: name }), el('p', { className: 'fs-sum', textContent: gist })], tell = t => { gist = t; if (body.isConnected) window.redrawBrief?.(); }, slide = (...kids) => window.panel ? panel({ brief }, ...kids) : open(...kids);
+    setPick(); slide(el('h2', { textContent: name }), about, depth > 0 && el('p', { textContent: `Depth line where you tapped: ${depth} ft` }),
       el('div', { className: 'btns' }, parcel ? btn('Property here', () => showParcel(parcel, at)) : null, ...extra, btn('Save as pin', () => placePin({ at, name, note: '' }))), body,
       el('p', {}, el('a', { href: DNR + encodeURIComponent(p.dow), target: '_blank', rel: 'noopener', textContent: 'This lake on the DNR site' })));
-    const fill = async () => { body.replaceChildren(el('p', { textContent: 'Getting fish surveys…' })); let d;
-      try { d = await load(p.dow); } catch { body.replaceChildren(el('p', { textContent: navigator.onLine ? 'Couldn’t reach the DNR’s survey site.' : 'This lake’s surveys aren’t saved on this phone yet. Open the lake once with signal.' }), btn('Try again', fill)); return; }
+    const fill = async () => { tell('Getting fish surveys…'); body.replaceChildren(el('p', { textContent: 'Getting fish surveys…' })); let d;
+      try { d = await load(p.dow); } catch { tell(navigator.onLine ? 'Couldn’t reach the DNR’s survey site.' : 'This lake’s surveys aren’t saved on this phone yet. Open the lake once with signal.'); body.replaceChildren(el('p', { textContent: gist }), btn('Try again', fill)); return; }
       about.textContent = [...size, d.deep && d.deep + ' ft deep', d.clear && 'clear to ' + nice(d.clear) + ' ft'].filter(Boolean).join(', ');
-      if (!d.surveys.length) { body.replaceChildren(el('h3', { textContent: 'Fish surveys' }), el('p', { textContent: 'The DNR has no fish surveys posted for this lake.' })); return; }
+      if (!d.surveys.length) { tell('The DNR has no fish surveys posted for this lake.'); body.replaceChildren(el('h3', { textContent: 'Fish surveys' }), el('p', { textContent: gist })); return; }
       // Start on the latest full netting. Newer targeted checks often have no catch, so they are in the list instead.
       const first = d.surveys.find(s => s.standard && s.fish.length) || d.surveys.find(s => s.fish.length) || d.surveys[0], out = el('div');
-      const show = s => out.replaceChildren(...survey(s)), pick = el('select', { ariaLabel: 'Survey date', className: 'fs-pick', onchange: () => show(d.surveys[pick.value]) }, ...d.surveys.map((s, i) => el('option', { value: i, textContent: day(s.date) + (s.fish.length ? '' : ' (notes only)') })));
+      const show = s => { const kids = survey(s); out.replaceChildren(...kids); tell(kids[0].textContent); }, pick = el('select', { ariaLabel: 'Survey date', className: 'fs-pick', onchange: () => show(d.surveys[pick.value]) }, ...d.surveys.map((s, i) => el('option', { value: i, textContent: day(s.date) + (s.fish.length ? '' : ' (notes only)') })));
       pick.value = d.surveys.indexOf(first); show(first); body.replaceChildren(el('h3', { textContent: d.surveys.length === 1 ? 'Fish survey' : `Fish surveys (${d.surveys.length})` }), pick, out); };
     fill(); }
 }
