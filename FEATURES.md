@@ -26,7 +26,15 @@ A feature is one file in `features/`, plus one line in `files.js`. You should no
 | `App.saved(order, fn)` | Adds a section to Saved. `fn` returns an array of elements and can be async. Pins 100, tracks 200, backup 900. |
 | `App.backup(key, {get, set})` | Adds `key` to Export and Restore. `get()` returns the data, `set(data)` puts it back. A key missing from an old backup is skipped. |
 
-Helpers from `app.js`: `open(...elements)`, `shut()`, `el`, `btn`, `facts`, `say`, `get/put/del/all`
+Panels: on phones a panel opens short, over about the bottom third. Swiping up shows all of it, and the size is
+remembered for each button. `open(...elements)` shows a panel whose short size is just its top, so put the most
+useful thing first. `panel({ brief, short, live, id }, ...elements)` says more: `brief` is a function returning the
+elements for the short size (up to about 180 px, `.btns` rows scroll sideways there); `short: false` always opens
+full, for forms and things to read; `live: true` runs `brief` again when the map moves. Call `redrawBrief()` when its
+data changes. `id` names the remembered size and is rarely needed: buttons and map taps set their own. Use
+`sheetEdge()` for the height where the map stops being visible. Wide screens show a side panel, always full.
+
+Helpers from `app.js`: `open(...elements)`, `panel(...)`, `shut()`, `el`, `btn`, `facts`, `say`, `get/put/del/all`
 (phone storage), `pref/keep` (settings), `map`, `fix`, `miles`, `setMode`, `startGps`, `saveFile`.
 
 The trail finder (`features/find-trails.js`) groups every trail in `CONFIG.trails` by name. A new trail

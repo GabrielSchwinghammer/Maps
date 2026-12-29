@@ -4,7 +4,7 @@ const isInstalled = () => navigator.standalone === true || matchMedia('(display-
 if (IOS) {
   // Safari has no install button, so say how. Pins saved in Safari don't carry over to the Home Screen app, so say it early.
   if (!isInstalled()) {
-    const steps = () => open(el('h2', { textContent: 'Add this app to your Home Screen' }),
+    const steps = () => panel({ short: false }, el('h2', { textContent: 'Add this app to your Home Screen' }),
       el('ol', { className: 'steps' }, el('li', { textContent: 'In Safari, tap the Share button (a square with an arrow). If you don’t see it, tap the three dots first.' }), el('li', { textContent: 'Tap Add to Home Screen. You may need to scroll down or tap View More.' }), el('li', { textContent: 'Leave Open as Web App on if it’s there, and tap Add.' }), el('li', { textContent: 'From now on, open Land & Lake from its icon.' })),
       el('p', { className: 'mute', textContent: 'Do this before saving anything. Pins, trails and offline maps saved here in Safari don’t move to the Home Screen app, and Safari can clear them if you don’t visit for a week.' }),
       el('div', { className: 'btns' }, btn('Got it', shut, 'go')));

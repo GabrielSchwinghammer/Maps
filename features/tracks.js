@@ -22,13 +22,14 @@ const storeTrack = async t => { await put('tracks', t.id, t); await drawTrails()
 function editTrack(t, fresh) { let color = t.color || TRAIL_COLORS.Pink;
   const n = el('input', { type: 'text', id: 'tn', value: fresh ? '' : t.name, placeholder: fresh ? t.name : 'Ridge loop, back way to camp…' }), note = el('textarea', { id: 'tt', rows: 3, value: t.note || '' });
   const dots = el('div', { className: 'btns', role: 'group', ariaLabel: 'Color' }), paint = () => dots.replaceChildren(...Object.entries(TRAIL_COLORS).map(([k, c]) => { const b = el('button', { className: 'swatch', ariaLabel: k, ariaPressed: String(c === color), onclick: () => { color = c; paint(); } }); b.style.background = c; return b; })); paint();
-  open(el('h2', { textContent: fresh ? 'Name this trail' : 'Edit trail' }), fresh && el('p', { className: 'mute', textContent: `${trackMiles(t.segs).toFixed(2)} miles, already kept on this phone.` }),
+  panel({ short: false }, el('h2', { textContent: fresh ? 'Name this trail' : 'Edit trail' }), fresh && el('p', { className: 'mute', textContent: `${trackMiles(t.segs).toFixed(2)} miles, already kept on this phone.` }),
     el('label', { htmlFor: 'tn', textContent: 'Name' }), n, el('label', { htmlFor: 'tt', textContent: 'Note' }), note, dots,
     el('div', { className: 'btns' }, btn('Save trail', async () => { const q = { ...t, name: n.value.trim() || t.name, note: note.value.trim(), color }; try { await storeTrack(q); showTrack(q); say('Trail saved'); } catch { say('Couldn’t save the trail. Phone storage may be full.'); } }, 'go'), ...(fresh ? [btn('Delete', () => removeTrack(t), 'del')] : []))); }
 async function removeTrack(t) { await del('tracks', t.id); await drawTrails(); shut(); open(el('h2', { textContent: 'Trail deleted' }), el('div', { className: 'btns' }, btn('Undo', async () => { await storeTrack(t); showTrack(t); }, 'go'))); }
 function showTrack(t, stay) { const pts = t.segs.flat(), min = pts.length > 1 ? Math.round((pts.at(-1)[2] - pts[0][2]) / 60000) : 0; setPick(trailLine(t));
   if (pts.length > 1 && !stay) map.fitBounds(boxOf({ coordinates: pts.map(p => [p[0], p[1]]) }), { padding: 70, maxZoom: 16 });
-  open(el('h2', { textContent: t.name }), el('p', { textContent: trackMiles(t.segs).toFixed(2) + ' miles' + (min > 0 ? ' in ' + min + ' min' : '') }), t.note && el('p', { textContent: t.note, style: 'white-space:pre-wrap' }),
+  const head = () => [el('h2', { textContent: t.name }), el('p', { textContent: trackMiles(t.segs).toFixed(2) + ' miles' + (min > 0 ? ' in ' + min + ' min' : '') }), t.note && el('p', { className: 'note', textContent: t.note })];
+  panel({ brief: () => [...head(), el('div', { className: 'btns' }, ...App.actions('track', t))] }, ...head(),
     el('div', { className: 'btns' }, ...App.actions('track', t)),
     el('div', { className: 'btns' }, btn('Edit', () => editTrack(t)), btn(t.hidden ? 'Show on map' : 'Hide from map', async () => { const q = { ...t, hidden: !t.hidden }; await storeTrack(q); showTrack(q, true); }), btn('Export GPX', () => saveFile(t.name.replace(/[^\w]+/g, '-') + '.gpx', gpx(t), 'application/gpx+xml')), btn('Delete', () => removeTrack(t), 'del'))); }
 const xml = s => s.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));

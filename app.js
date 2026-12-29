@@ -166,10 +166,56 @@ map.on('error', () => {});
 map.once('idle', () => { const a = document.querySelector('.maplibregl-ctrl-attrib'); a?.classList.remove('maplibregl-compact-show'); a?.removeAttribute('open'); });
 addEventListener('online', () => { failed.clear(); whereAmI(); refresh(); App.showLayers(); App.emit('online'); });
 
-/* ---------- bottom sheet ---------- */
+/* ---------- bottom sheet: short over about the bottom third, or full. On wide screens it is a side panel, always full ---------- */
 const setPick = f => map.getSource('pick')?.setData({ type: 'FeatureCollection', features: f ? [f] : [] });
-function open(...kids) { $('sheetBody').replaceChildren(...kids.filter(Boolean)); $('sheet').hidden = false; $('sheet').scrollTop = 0; }
+// sizes: the size last chosen for each button. nextPanel: the button or map tap about to open a panel.
+const sizes = pref('sheet', {}), wide = matchMedia('(min-width:700px)'), calm = matchMedia('(prefers-reduced-motion:reduce)');
+let sheet = null, nextPanel = null;
+const isFull = () => wide.matches || sheet.size === 'full';
+const shortMax = () => Math.round(Math.min(300, Math.max(210, innerHeight * 0.36 - $('rail').offsetHeight)));
+function open(...kids) { panel({}, ...kids); }
+// brief() returns the elements for the short size. Without it, the short size shows the top of the full panel.
+function panel({ id, brief, short = true, live }, ...kids) { const s = $('sheet'), was = s.hidden ? null : sheet; id ||= nextPanel || was?.id || 'tap'; nextPanel = null;
+  sheet = { id, brief, short, live, size: !short ? 'full' : was?.id === id && was.short ? was.size : sizes[id] || 'short' };
+  $('sheetBody').replaceChildren(...kids.filter(Boolean)); s.hidden = false; sizeSheet(); s.scrollTop = 0;
+  if (!was && !wide.matches && !calm.matches) s.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 180, easing: 'ease-out' }); }
+function sizeSheet() { const s = $('sheet'), full = isFull(); let kids = [];
+  if (!full && sheet.brief) try { kids = (sheet.brief() || []).filter(Boolean); } catch (e) { console.error('Short panel problem:', e); }
+  $('sheetBrief').replaceChildren(...kids); s.classList.toggle('full', full); s.classList.toggle('brief', kids.length > 0); s.style.setProperty('--short', shortMax() + 'px');
+  $('grip').setAttribute('aria-label', full ? 'Show less' : 'Show more'); }
+const redrawBrief = () => { if (sheet && !$('sheet').hidden && sheet.brief && !isFull()) sizeSheet(); };
+// Changes the size with a slide, starting from the height it is showing now.
+function resizeTo(size, chosen, from = $('sheet').offsetHeight) { const s = $('sheet'); sheet.size = size; if (chosen) { sizes[sheet.id] = size; keep('sheet', sizes); } sizeSheet(); if (size === 'short') s.scrollTop = 0;
+  if (!calm.matches && !wide.matches) s.animate([{ height: from + 'px', maxHeight: 'none' }, { height: s.offsetHeight + 'px', maxHeight: 'none' }], { duration: 180, easing: 'ease-out' }); }
+const canGrow = () => $('sheet').classList.contains('brief') || $('sheet').scrollHeight > $('sheet').clientHeight + 4;
+// Where the map stops being visible. A full panel can still grow as its contents load, so its tallest is used.
+const sheetEdge = () => { const s = $('sheet'), end = innerHeight - $('rail').offsetHeight; return s.hidden || wide.matches ? end : isFull() ? Math.min(s.offsetTop, end - innerHeight * 0.68) : s.offsetTop; };
 function shut() { $('sheet').hidden = true; setPick(); }
+$('grip').onclick = () => { if (!isFull()) { if (canGrow()) resizeTo('full', true); } else if (sheet.short && $('sheet').offsetHeight > shortMax()) resizeTo('short', true); else shut(); };
+// Typing needs the room, but that doesn't count as choosing the full size.
+$('sheetBody').addEventListener('focusin', e => { if (!isFull() && e.target.matches('input[type=text],textarea')) resizeTo('full'); });
+$('sheet').addEventListener('wheel', e => { if (!isFull() && e.deltaY > 0 && canGrow()) resizeTo('full', true); }, { passive: true });
+wide.addEventListener('change', () => { if (sheet) sizeSheet(); }); addEventListener('resize', () => $('sheet').style.setProperty('--short', shortMax() + 'px'));
+map.on('moveend', () => { if (sheet?.live) redrawBrief(); });
+new ResizeObserver(() => { const h = $('sheet').offsetHeight; document.body.classList.toggle('sheeted', h > 0); document.body.style.setProperty('--sheet', h + 'px'); }).observe($('sheet'));
+
+/* Swiping. Short: up opens it fully, down closes it. Full: it scrolls as usual, and pulling down from the top (or
+   the grip) makes it short, or closes it if pulled most of the way. Sideways swipes are left to the contents. */
+{ const s = $('sheet'); let d = null;
+  const release = () => { s.classList.remove('dragging'); s.style.height = s.style.transform = ''; };
+  s.addEventListener('touchstart', e => { if (d?.on) { release(); sizeSheet(); } d = null; if (e.touches.length > 1 || wide.matches) return; const t = e.touches[0];
+    d = { x: t.clientX, y: t.clientY, at: t.clientY, t: e.timeStamp, v: 0, full: isFull(), grip: e.target === $('grip') || !!e.target.closest('.close'), box: e.target.closest('textarea,select'), h: s.offsetHeight }; }, { passive: true });
+  s.addEventListener('touchmove', e => { if (!d) return; const t = e.touches[0], dy = t.clientY - d.y, dx = t.clientX - d.x;
+    if (!d.on) { if (Math.hypot(dx, dy) < 4) return; if (Math.abs(dx) > Math.abs(dy) || !e.cancelable || (d.full && !d.grip && (dy < 0 || s.scrollTop > 0 || d.box))) { d = null; return; }
+      d.on = true; d.grow = !d.full && canGrow(); d.base = Math.min(d.h, shortMax()); s.classList.add('dragging'); }
+    e.preventDefault(); if (e.timeStamp > d.t) d.v = d.v * 0.4 + (t.clientY - d.at) / (e.timeStamp - d.t) * 0.6; d.at = t.clientY; d.t = e.timeStamp; d.dy = dy;
+    if (dy < 0 && d.grow && !d.max) { s.style.height = ''; s.classList.remove('brief', 'dragging'); s.classList.add('full'); d.max = s.offsetHeight; s.classList.add('dragging'); }
+    const h = Math.min(d.h - dy, d.max || d.h); s.style.height = Math.max(h, d.base) + 'px'; s.style.transform = h < d.base ? `translateY(${d.base - h}px)` : ''; }, { passive: false });
+  const end = e => { const g = d; d = null; if (!g?.on) return; const shown = s.offsetHeight, fast = e.timeStamp - g.t < 80 ? g.v : 0, stop = e.type === 'touchcancel'; release();
+    const down = !stop && (g.dy > 50 || (fast > 0.4 && g.dy > 0)), up = !stop && (g.dy < -40 || (fast < -0.4 && g.dy < 0));
+    if (!g.full) return down ? shut() : up && g.grow ? resizeTo('full', true, shown) : resizeTo('short', false, shown);
+    if (down && (!sheet.short || g.h <= g.base || g.h - g.dy < g.base * 0.6)) shut(); else resizeTo(down ? 'short' : 'full', down, shown); };
+  s.addEventListener('touchend', end); s.addEventListener('touchcancel', end); }
 $('close').onclick = shut; addEventListener('keydown', e => e.key === 'Escape' && shut());
 const btn = (t, fn, cls = '') => el('button', { className: 'b ' + cls, textContent: t, onclick: fn });
 const facts = rows => { const d = el('dl'); rows.forEach(([k, v]) => { v = clean(v); if (v && v !== '0') d.append(el('dt', { textContent: k }), el('dd', { textContent: v })); }); return d; };
@@ -177,18 +223,22 @@ const directions = ([x, y]) => el('a', { className: 'b', href: IOS ? `https://ma
 
 const parcelAt = pt => { for (const f of seen.parcels.values()) { const b = f.box; if (pt[0] >= b[0] && pt[0] <= b[2] && pt[1] >= b[1] && pt[1] <= b[3] && inside(pt, f.geometry)) return f; } };
 function showParcel(f, pt) { const p = f.properties; setPick(f);
-  open(el('h2', { textContent: p.lbl || 'Owner not shared' }), !p.lbl && el('p', { textContent: `${clean(p.county)} County leaves owner names out of the state’s free data.` }), p.taxpayer && el('p', { className: 'mute', textContent: 'Taxpayer. This county doesn’t list the owner here, and it’s usually the same person.' }), clean(p.owner2) && el('p', { textContent: clean(p.owner2) }), el('p', { className: 'mute', textContent: join([p.acres > 0 && (+p.acres).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' acres', clean(p.county) + ' County'], ', ') }),
+  const title = () => el('h2', { textContent: p.lbl || 'Owner not shared' }), size = () => el('p', { className: 'mute', textContent: join([p.acres > 0 && (+p.acres).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' acres', clean(p.county) + ' County', p.taxpayer && 'taxpayer'], ', ') }), buttons = () => el('div', { className: 'btns' }, ...App.actions('parcel', { at: pt, feature: f }), directions(pt));
+  panel({ brief: () => [title(), size(), join(p.addr) && el('p', { textContent: join(p.addr) }), buttons()] },
+    title(), !p.lbl && el('p', { textContent: `${clean(p.county)} County leaves owner names out of the state’s free data.` }), p.taxpayer && el('p', { className: 'mute', textContent: 'Taxpayer. This county doesn’t list the owner here, and it’s usually the same person.' }), clean(p.owner2) && el('p', { textContent: clean(p.owner2) }), size(),
     facts([['Property address', join(p.addr)], ['Mailing address', join(p.mail, ', ')], ['Parcel ID', p.pin], [`Est. value${p.year > 0 ? ' ' + p.year : ''}`, money(p.total)], ['Land', money(p.land)], ['Buildings', money(p.bldg)], ['Last sale', join([money(p.sale), day(p.saleDate)], ', ')], ['Use', p.use], ['Sec-Twp-Rng', join(p.str, '-')], ['Legal', p.legal]]),
-    el('div', { className: 'btns' }, ...App.actions('parcel', { at: pt, feature: f }), directions(pt)),
+    buttons(),
     el('p', { className: 'mute', textContent: 'From county tax records. Lines are approximate, not a survey.' })); }
 const MANAGER = { FED: 'Federal', STAT: 'State', LOC: 'County or city', TRIB: 'Tribal', NGO: 'Private conservation', PVT: 'Private', DIST: 'Special district', JNT: 'Joint' }, ACCESS = { OA: 'Open', RA: 'Restricted', XA: 'Closed', UK: 'Unknown' };
 // The map library can throw if a tap lands while data is being swapped in.
 const rendered = (...a) => { try { return map.queryRenderedFeatures(...a); } catch { return []; } };
 // Each kind of thing on the map gets its own tap handler; the lowest number is asked first.
-map.on('click', e => { const { x, y } = e.point; if (!App.tapped({ at: [e.lngLat.lng, e.lngLat.lat], point: e.point, box: [[x - 12, y - 12], [x + 12, y + 12]], event: e })) shut(); });
+map.on('click', e => { const { x, y } = e.point; if (!App.tapped({ at: [e.lngLat.lng, e.lngLat.lat], point: e.point, box: [[x - 12, y - 12], [x + 12, y + 12]], event: e })) shut();
+  // Keep the spot that was tapped in sight above a short panel, unless the tap already moved the map.
+  else if (!$('sheet').hidden && !isFull() && !map.isMoving() && y > sheetEdge() - 40) map.panBy([0, y - sheetEdge() + 90]); });
 App.tap(100, ({ at, box }) => { const line = rendered(box, { layers: ['trails', 'roads'] })[0]; if (!line) return false;
-  const p = line.properties, info = typeof p.info === 'string' ? JSON.parse(p.info) : p.info, more = App.actions('line', { at, feature: line }); setPick({ type: 'Feature', geometry: line.geometry, properties: {} });
-  open(el('h2', { textContent: clean(p.name) || 'Unnamed ' + p.kind }), el('p', { className: 'mute', textContent: p.src }), facts(info), more.length && el('div', { className: 'btns' }, ...more), el('p', { className: 'mute', textContent: 'Check posted signs. Seasonal and temporary closures may not show here.' }), layers.parcels && parcelAt(at) ? btn('Who owns this land?', () => showParcel(parcelAt(at), at)) : null); return true; });
+  const p = line.properties, info = typeof p.info === 'string' ? JSON.parse(p.info) : p.info, more = App.actions('line', { at, feature: line }), title = () => el('h2', { textContent: clean(p.name) || 'Unnamed ' + p.kind }); setPick({ type: 'Feature', geometry: line.geometry, properties: {} });
+  panel({ brief: more.length ? () => [title(), el('p', { className: 'mute', textContent: p.src }), el('div', { className: 'btns' }, ...App.actions('line', { at, feature: line }))] : null }, title(), el('p', { className: 'mute', textContent: p.src }), facts(info), more.length && el('div', { className: 'btns' }, ...more), el('p', { className: 'mute', textContent: 'Check posted signs. Seasonal and temporary closures may not show here.' }), layers.parcels && parcelAt(at) ? btn('Who owns this land?', () => showParcel(parcelAt(at), at)) : null); return true; });
 App.tap(200, ({ at }) => { const parcel = layers.parcels && map.getZoom() >= 13 && parcelAt(at); if (!parcel) return false; showParcel(parcel, at); return true; });
 App.tap(300, ({ box }) => { const dep = layers.depth && rendered(box, { layers: ['depth'] })[0]; if (!dep) return false;
   open(el('h2', { textContent: dep.properties.d + ' ft' }), el('p', { textContent: clean(dep.properties.lake) + ' Lake depth contour' }), el('p', { className: 'mute', textContent: 'From DNR lake surveys. Water levels change, so don’t navigate by this alone.' })); return true; });
@@ -205,9 +255,11 @@ App.layer({ id: 'trails', order: 30, label: 'Off-road trails', sub: 'DNR and For
 App.layer({ id: 'roads', order: 40, label: 'Forest roads', sub: 'State and national forest', color: '#c9a227', layers: ['roads', 'roads-c'] });
 App.layer({ id: 'land', order: 50, label: 'Public land', sub: 'Green federal, blue state, purple local', color: '#4d9f45', fill: true, layers: ['land'] });
 App.layer({ id: 'depth', order: 60, label: 'Lake depth', sub: 'Lakes the DNR has mapped, in feet', color: '#3b9cf0', layers: ['depth', 'depth-n'] });
-function layersPanel() { const bases = el('div', { className: 'btns' });
-  const draw = () => bases.replaceChildren(...Object.entries(CONFIG.basemaps).map(([k, b]) => { const x = btn(b.label, () => { ui.base = k; keep('ui', ui); applyLayers(); draw(); }); x.setAttribute('aria-pressed', ui.base === k); return x; })); draw();
-  open(el('h2', { textContent: 'Layers' }), bases, ...App.layerRows()); }
+function layersPanel() { const bases = el('div', { className: 'btns' }), short = el('div', { className: 'btns' }), rows = App.layerRows();
+  const draw = () => [bases, short].forEach(b => b.replaceChildren(...Object.entries(CONFIG.basemaps).map(([k, b]) => { const x = btn(b.label, () => { ui.base = k; keep('ui', ui); applyLayers(); draw(); }); x.setAttribute('aria-pressed', ui.base === k); return x; }))); draw();
+  // The short size has a button for each switch in the full list, and pressing one flips that switch.
+  const chip = r => { const box = r.querySelector('input'), i = el('i'), b = el('button', { className: 'chip', ariaPressed: String(box.checked), onclick: () => { box.click(); b.setAttribute('aria-pressed', box.checked); } }, i, r.querySelector('span').firstChild.textContent); i.style.background = r.querySelector('.key').style.borderColor || r.querySelector('.key').style.background; return b; };
+  panel({ brief: () => [el('h2', { textContent: 'Layers' }), short, el('div', { className: 'chips2' }, ...rows.map(chip))] }, el('h2', { textContent: 'Layers' }), bases, ...rows); }
 App.tool({ id: 'bLayers', label: 'Layers', bar: true, order: 10, icon: '<path d="M12 3 2 8.500l10 5.5 10-5.500zM3 13l9 5 9-5M3 17l9 5 9-5"/>', run: layersPanel });
 
 /* ---------- GPS ---------- */
@@ -262,7 +314,7 @@ function saveArea() { const { jobs, images, close, full } = areaJobs(), big = im
   const bar = el('progress', { max: jobs.length, value: 0 }), note = el('p', { className: 'mute', textContent: big ? 'That’s too much for one download. Zoom in and try again.' : `Saves the ${CONFIG.basemaps[ui.base].label.toLowerCase()} map, property lines, trails and land for what’s on screen, about ${Math.max(1, Math.round(images * 0.02 + close * 0.04))} MB of map images plus property data.${ui.base !== 'imagery' ? '' : full ? ' Includes the sharpest close-up photos.' : ' To include the sharpest close-up photos, zoom in and save a smaller area.'}` });
   const go = btn('Download this view', async () => { go.remove(); bar.hidden = false; let bad = 0; navigator.storage?.persist?.(); await awake(); await pool(jobs, 6, async j => { if (stop) return; try { await j(); } catch { bad++; } bar.value++; });
     note.textContent = stop ? 'Stopped. What downloaded is saved.' : bad ? `Saved, but ${bad} of ${jobs.length} pieces didn’t download. Run it again to fill them in.` : 'Saved. This area works with no signal.'; end.textContent = 'Done'; }, 'go'), end = btn('Cancel', () => { stop = true; shut(); });
-  bar.hidden = true; if (big) go.hidden = true; open(el('h2', { textContent: 'Save for offline' }), note, bar, el('div', { className: 'btns' }, go, end)); }
+  bar.hidden = true; if (big) go.hidden = true; panel({ short: false }, el('h2', { textContent: 'Save for offline' }), note, bar, el('div', { className: 'btns' }, go, end)); }
 async function savedPanel() { const est = await navigator.storage?.estimate?.().catch(() => null), sections = await App.savedSections();
   open(el('h2', { textContent: 'Saved' }), el('div', { className: 'btns' }, btn('Save this view for offline', saveArea, 'go')), est && el('p', { className: 'mute', textContent: `${Math.round(est.usage / 1e6)} MB used on this phone` }), ...sections); }
 App.tool({ id: 'bMore', label: 'Saved', title: 'Saved places and offline maps', bar: true, order: 40, icon: '<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>', run: savedPanel });

@@ -19,9 +19,9 @@ window.App = (() => {
   function el_(id, label, svg, title) { const b = document.createElement('button'), s = document.createElement('span'); b.id = id; b.innerHTML = svg; s.textContent = label; b.append(s); if (title) b.setAttribute('aria-label', title); return b; }
   const extras = () => { const bar = tools.filter(t => t.bar).slice(0, BAR); return { bar, rest: tools.filter(t => !bar.includes(t)) }; };
   function drawBar() { const { bar, rest } = extras(); $('rail').replaceChildren(...bar.map(t => t.button), ...(rest.length ? [more] : [])); if (grid?.isConnected) grid.replaceChildren(...rest.map(t => t.button)); }
-  more.onclick = () => { grid = el('div', { className: 'tools' }, ...extras().rest.map(t => t.button)); setPick(); open(el('h2', { textContent: 'More' }), grid); };
+  more.onclick = () => { grid = el('div', { className: 'tools' }, ...extras().rest.map(t => t.button)); setPick(); panel({ id: 'bAll', short: false }, el('h2', { textContent: 'More' }), grid); };
   function tool(t) { t.button = el_(t.id, t.label, icon(t.icon || '<circle cx="12" cy="12" r="8"/>'), t.title);
-    t.button.onclick = async () => { if (grid?.contains(t.button)) shut(); try { await t.run(); } catch (e) { oops(t.label, e); say('Something went wrong with ' + t.label + '. Try again.'); } };
+    t.button.onclick = async () => { if (grid?.contains(t.button)) shut(); nextPanel = t.id; try { await t.run(); } catch (e) { oops(t.label, e); say('Something went wrong with ' + t.label + '. Try again.'); } finally { if (nextPanel === t.id) nextPanel = null; } };
     insert(tools, t); drawBar(); return t.button; }
 
   /* layers */
@@ -41,7 +41,7 @@ window.App = (() => {
 
   /* taps, buttons on details sheets, sections in Saved, backup */
   const tap = (order, fn) => insert(taps, { order, fn });
-  const tapped = t => taps.some(x => { try { return x.fn(t) === true; } catch (e) { oops('a map tap', e); return false; } });
+  const tapped = t => { nextPanel = 'tap'; const used = taps.some(x => { try { return x.fn(t) === true; } catch (e) { oops('a map tap', e); return false; } }); nextPanel = null; return used; };
   const action = (kind, fn) => actions.push({ kind, fn });
   const forItem = (kind, item) => actions.filter(a => a.kind === kind).map(a => attempt(kind + ' button', () => a.fn(item))).filter(Boolean);
   const section = (order, fn) => insert(saved, { order, fn });
