@@ -12,6 +12,12 @@ window.CONFIG = {
     topo:    { label: 'Topo',      url: USGS + 'USGSTopo/MapServer/tile/{z}/{y}/{x}' },
   },
 
+  // Sharper aerial photos used once the satellite map is zoomed in, from the state's image server.
+  // Later layers draw over earlier ones: 1 ft statewide (summer 2023), then 9 in Beltrami County (spring 2023).
+  // bbox keeps it to the area around Cass, Beltrami and Hubbard; outside it the normal satellite map shows.
+  closeup: { url: 'https://imageserver.gisdata.mn.gov/cgi-bin/wmsll', layers: 'fsa2023,belt23',
+    bbox: [-95.7, 46.1, -93.7, 48.6], fromZoom: 15 },
+
   // Property data. bbox = [west, south, east, north]; a source is only asked inside its box.
   // map() turns each county's own column names into one common set.
   parcels: [

@@ -20,6 +20,12 @@ async function tile(url, signal) {
 }
 maplibregl.addProtocol('saved', async (p, ac) => ({ data: await tile(p.url.replace('saved://', 'https://'), ac.signal) }));
 
+// Close-up photos: the state server cuts any square we ask for. 512 px per square keeps them sharp on phone screens.
+const CLOSE = CONFIG.closeup, CLOSE_Z = [CLOSE.fromZoom + 1, 18];
+function closeUrl(z, x, y) { const R = 20037508.342789, s = 2 * R / 2 ** z, b = [x * s - R, R - (y + 1) * s, (x + 1) * s - R, R - y * s].map(n => n.toFixed(3));
+  return `${CLOSE.url}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${CLOSE.layers}&STYLES=&CRS=EPSG:3857&BBOX=${b}&WIDTH=512&HEIGHT=512&FORMAT=image/jpeg`; }
+maplibregl.addProtocol('closeup', async (p, ac) => ({ data: await tile(closeUrl(...p.url.replace('closeup://', '').split('/').map(Number)), ac.signal) }));
+
 /* ---------- small helpers ---------- */
 const clean = v => v == null || v === false ? '' : String(v).replace(/\s+/g, ' ').trim();
 const join = (a, s = ' ') => (a || []).map(clean).filter(Boolean).join(s);
@@ -105,9 +111,11 @@ const LINE = { trails: '#ff7a1a', roads: '#ffe08a' }, LAND = ['match', ['get', '
 const text = () => ({ 'icon-allow-overlap': false, 'icon-padding': 4 });
 const map = new maplibregl.Map({ container: 'map', center: ui.center, zoom: ui.zoom, maxZoom: 19, attributionControl: false, dragRotate: true, style: { version: 8,
   sources: { ...Object.fromEntries(Object.entries(CONFIG.basemaps).map(([k, b]) => [k, { type: 'raster', tiles: [b.url.replace('https://', 'saved://')], tileSize: b.tileSize || 256, maxzoom: b.maxzoom || 16, attribution: b.attribution || 'USGS' }])),
+    closeup: { type: 'raster', tiles: ['closeup://{z}/{x}/{y}'], tileSize: 256, minzoom: CLOSE_Z[0], maxzoom: CLOSE_Z[1], bounds: CLOSE.bbox },
     land: src(), parcels: src(), roads: src(), trails: src(), depth: src(), track: src(), acc: src(), pick: src() },
   layers: [ { id: 'bg', type: 'background', paint: { 'background-color': '#dcdcca' } },
     ...Object.keys(CONFIG.basemaps).map(k => ({ id: 'base-' + k, type: 'raster', source: k, layout: { visibility: ui.base === k ? 'visible' : 'none' } })),
+    { id: 'closeup', type: 'raster', source: 'closeup', minzoom: CLOSE.fromZoom, layout: { visibility: ui.base === 'imagery' ? 'visible' : 'none' } },
     { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': LAND, 'fill-opacity': 0.28 } },
     { id: 'parcels-hit', type: 'fill', source: 'parcels', minzoom: 13, paint: { 'fill-opacity': 0 } },
     { id: 'depth', type: 'line', source: 'depth', minzoom: 10, paint: { 'line-color': ['interpolate', ['linear'], ['get', 'd'], 0, '#d9f6ff', 15, '#74d4f7', 40, '#3b9cf0', 120, '#a48bff'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 15, 1.8] } },
@@ -135,7 +143,7 @@ map.on('styleimagemissing', e => { const [k, ...r] = e.id.split('|'), t = r.join
   lines.forEach((l, i) => { const y = (3 + (i + .5) * (px + 2)) * s; g.strokeText(l, c.width / 2, y); g.fillText(l, c.width / 2, y); });
   map.addImage(e.id, g.getImageData(0, 0, c.width, c.height), { pixelRatio: s }); });
 
-function applyLayers() { App.applyLayers(); for (const k in CONFIG.basemaps) map.setLayoutProperty('base-' + k, 'visibility', ui.base === k ? 'visible' : 'none'); }
+function applyLayers() { App.applyLayers(); for (const k in CONFIG.basemaps) map.setLayoutProperty('base-' + k, 'visibility', ui.base === k ? 'visible' : 'none'); map.setLayoutProperty('closeup', 'visibility', ui.base === 'imagery' ? 'visible' : 'none'); }
 let moveT; map.on('moveend', () => { clearTimeout(moveT); moveT = setTimeout(refresh, 250); const c = map.getCenter(); ui.center = [c.lng, c.lat]; ui.zoom = map.getZoom(); keep('ui', ui); });
 // 'style.load', not 'load': 'load' waits for every map image, which may never arrive on weak signal.
 map.once('style.load', () => { App.start(); applyLayers(); refresh(); });
@@ -223,10 +231,14 @@ $('here').onclick = () => hereF && showParcel(hereF, fix.at);
 async function pool(jobs, n, fn) { let i = 0; await Promise.all([...Array(n)].map(async () => { while (i < jobs.length) await fn(jobs[i++]); })); }
 function areaJobs() { const b = map.getBounds(), box = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], jobs = [], base = CONFIG.basemaps[ui.base].url;
   for (let z = 9; z <= 16; z++) cellsFor(box, z).forEach(([, x, y]) => jobs.push(() => tile(base.replace('{z}', z).replace('{x}', x).replace('{y}', y))));
-  const images = jobs.length; for (const g in GROUPS) cellsFor(box, GROUPS[g].z).forEach(c => GROUPS[g].srcs.forEach(s => { if (!s.bbox || hits(s.bbox, cellBox(c))) jobs.push(() => cell(s, c).then(f => { if (!f) throw 0; if (g === 'parcels' && mem.size > 400) mem.delete(s.id + '/' + c.join('/')); })); }));
-  jobs.push(loadDepth); return { jobs, images }; }
-function saveArea() { const { jobs, images } = areaJobs(), big = images > 4000; let stop = false;
-  const bar = el('progress', { max: jobs.length, value: 0 }), note = el('p', { className: 'mute', textContent: big ? 'That’s too much for one download. Zoom in and try again.' : `Saves the ${CONFIG.basemaps[ui.base].label.toLowerCase()} map, property lines, trails and land for what’s on screen, about ${Math.max(1, Math.round(images * 0.02))} MB of map images plus property data.` });
+  // Close-up squares are added a zoom level at a time while the download stays a reasonable size.
+  const images = jobs.length; let close = 0, closeTo = 0;
+  if (ui.base === 'imagery' && hits(box, CLOSE.bbox)) for (let z = CLOSE_Z[0]; z <= CLOSE_Z[1]; z++) { const c = cellsFor(box, z).filter(q => hits(CLOSE.bbox, cellBox(q))); if (close + c.length > 1500) break;
+    c.forEach(([, x, y]) => jobs.push(() => tile(closeUrl(z, x, y)))); close += c.length; closeTo = z; }
+  for (const g in GROUPS) cellsFor(box, GROUPS[g].z).forEach(c => GROUPS[g].srcs.forEach(s => { if (!s.bbox || hits(s.bbox, cellBox(c))) jobs.push(() => cell(s, c).then(f => { if (!f) throw 0; if (g === 'parcels' && mem.size > 400) mem.delete(s.id + '/' + c.join('/')); })); }));
+  jobs.push(loadDepth); return { jobs, images, close, full: closeTo === CLOSE_Z[1] }; }
+function saveArea() { const { jobs, images, close, full } = areaJobs(), big = images > 4000; let stop = false;
+  const bar = el('progress', { max: jobs.length, value: 0 }), note = el('p', { className: 'mute', textContent: big ? 'That’s too much for one download. Zoom in and try again.' : `Saves the ${CONFIG.basemaps[ui.base].label.toLowerCase()} map, property lines, trails and land for what’s on screen, about ${Math.max(1, Math.round(images * 0.02 + close * 0.04))} MB of map images plus property data.${ui.base !== 'imagery' ? '' : full ? ' Includes the sharpest close-up photos.' : ' To include the sharpest close-up photos, zoom in and save a smaller area.'}` });
   const go = btn('Download this view', async () => { go.remove(); bar.hidden = false; let bad = 0; navigator.storage?.persist?.(); await awake(); await pool(jobs, 6, async j => { if (stop) return; try { await j(); } catch { bad++; } bar.value++; });
     note.textContent = stop ? 'Stopped. What downloaded is saved.' : bad ? `Saved, but ${bad} of ${jobs.length} pieces didn’t download. Run it again to fill them in.` : 'Saved. This area works with no signal.'; end.textContent = 'Done'; }, 'go'), end = btn('Cancel', () => { stop = true; shut(); });
   bar.hidden = true; if (big) go.hidden = true; open(el('h2', { textContent: 'Save for offline' }), note, bar, el('div', { className: 'btns' }, go, end)); }
