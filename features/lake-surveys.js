@@ -83,22 +83,33 @@
 
   const nameOf = p => { const n = clean(p.name); return !n ? 'Unnamed lake' : /\blake\b|\(/i.test(n) ? n : n + ' Lake'; };
   // What other features get when they add a button to a lake's panel. App.lakeAt gives the same for a point on the screen.
-  const item = (p, at) => ({ at, dow: p.dow, name: nameOf(p), acres: p.acres, county: clean(p.county), surveys: () => load(p.dow) });
+  const item = (p, at, depth) => ({ open(tab) { showLake(p, at, depth, tab, this); }, at, dow: p.dow, name: nameOf(p), acres: p.acres, county: clean(p.county), surveys: () => load(p.dow) });
   App.lakeAt = (point, at) => { const l = rendered(point, { layers: ['fishlakes-f'] }).sort((a, b) => a.properties.acres - b.properties.acres)[0]; return l && item(l.properties, at); };
+  // Tabs across the lake panel. The one being shown is underlined; the rest are plain. App.lakeTab adds one, and its run(lake) opens a
+  // panel that starts with ...App.lakeHead(lake, id).
+  const tabs = []; App.lakeTab = t => { tabs.push(t); tabs.sort((a, b) => a.order - b.order); };
+  // Name, any rules warning, then the tabs. The rules are fetched as soon as a lake is opened, so they are saved for offline use.
+  App.lakeHead = (lake, now) => { lake.rules ||= App.actions('lakeinfo', lake); const warn = el('button', { className: 'fs-warn', hidden: true, onclick: () => lake.open('rules') });
+    if (now !== 'rules') { const R = window.Rules, land = R?.reservation?.(lake.at) || '', red = land.startsWith('Red Lake'), tell = own => { warn.textContent = red ? 'Red Lake Reservation: closed or by permission only. See Rules.' : land ? `${land.replace(/ Reservation$/, '')} Reservation${own ? ', and this lake has its own limits' : ''}. See Rules.` : own ? 'This lake has its own limits. See Rules.' : ''; warn.hidden = !warn.textContent; };
+      tell(lake.own); if (R?.loadLake && lake.own == null) R.loadLake(String(lake.dow || '')).then(d => { if (d?.special?.length) { lake.own = true; tell(true); } }).catch(() => {}); }
+    return [el('h2', { textContent: lake.name }), warn, el('nav', { className: 'fs-tabs', ariaLabel: 'About this lake' }, ...tabs.map(t => { const b = el('button', { textContent: t.label, onclick: () => { if (t.id === now) $('sheet').scrollTop = 0; else t.run(lake); } }); if (t.id === now) b.setAttribute('aria-current', 'page'); return b; }))]; };
+  App.lakeTab({ id: 'fish', label: 'Fish', order: 10, run: lake => lake.open('fish') });
+  App.lakeTab({ id: 'rules', label: 'Rules', order: 30, run: lake => lake.open('rules') });
   // Ahead of property (200) and depth lines (300): lake parcels would otherwise take every tap. Both stay one tap away.
   App.tap(150, ({ at, point, box }) => { if (!layers.fishlakes) return false;
     const lake = rendered(point, { layers: ['fishlakes-f'] }).sort((a, b) => a.properties.acres - b.properties.acres)[0]; if (!lake) return false;
     const line = layers.depth && rendered(box, { layers: ['depth'] })[0];
     showLake(lake.properties, at, line && line.properties.d); return true; });
 
-  function showLake(p, at, depth) { const body = el('div'), about = el('p', { className: 'mute' }), name = nameOf(p), parcel = layers.parcels && map.getZoom() >= 13 && parcelAt(at);
+  function showLake(p, at, depth, tab = 'fish', lake = item(p, at, depth)) { const head = () => App.lakeHead(lake, tab); if (tab === 'rules') { setPick(); const top = head(); return open(...top, ...(lake.rules.length ? lake.rules : [el('p', { textContent: 'No rules to show for this lake.' })])); }
+    const body = el('div'), about = el('p', { className: 'mute' }), name = nameOf(p), parcel = layers.parcels && map.getZoom() >= 13 && parcelAt(at);
     const size = [Math.round(p.acres).toLocaleString('en-US') + ' acres', clean(p.county) && clean(p.county) + ' County']; about.textContent = size.filter(Boolean).join(', ');
     // Buttons other features add for this spot, such as state land. The pin button there names the parcel, so the lake has its own.
     const extra = App.actions('parcel', { at, feature: parcel || { properties: {} } }).filter(b => b.textContent !== 'Save as pin');
     // The short panel shows just the name and the plain summary. Older versions of the panel have no short form.
-    let gist = 'Getting fish surveys…'; const brief = () => [el('h2', { textContent: name }), el('p', { className: 'fs-sum', textContent: gist })], tell = t => { gist = t; if (body.isConnected) window.redrawBrief?.(); }, slide = (...kids) => window.panel ? panel({ brief }, ...kids) : open(...kids);
-    setPick(); slide(el('h2', { textContent: name }), about, depth > 0 && el('p', { textContent: `Depth line where you tapped: ${depth} ft` }),
-      el('div', { className: 'fs-go' }, ...App.actions('lake', item(p, at))), el('div', { className: 'btns' }, parcel ? btn('Property here', () => showParcel(parcel, at)) : null, ...extra, btn('Save as pin', () => placePin({ at, name, note: '' }))), ...App.actions('lakeinfo', item(p, at)), body,
+    let gist = 'Getting fish surveys…'; const brief = () => [...head(), el('p', { className: 'fs-sum', textContent: gist })], tell = t => { gist = t; if (body.isConnected) window.redrawBrief?.(); }, slide = (...kids) => window.panel ? panel({ brief }, ...kids) : open(...kids);
+    setPick(); slide(...head(), about, depth > 0 && el('p', { textContent: `Depth line where you tapped: ${depth} ft` }),
+      el('div', { className: 'btns' }, ...App.actions('lake', lake), parcel ? btn('Property here', () => showParcel(parcel, at)) : null, ...extra, btn('Save as pin', () => placePin({ at, name, note: '' }))), body,
       el('p', {}, el('a', { href: DNR + encodeURIComponent(p.dow), target: '_blank', rel: 'noopener', textContent: 'This lake on the DNR site' })));
     const fill = async () => { tell('Getting fish surveys…'); body.replaceChildren(el('p', { textContent: 'Getting fish surveys…' })); let d;
       try { d = await load(p.dow); } catch { tell(navigator.onLine ? 'Couldn’t reach the DNR’s survey site.' : 'This lake’s surveys aren’t saved on this phone yet. Open the lake once with signal.'); body.replaceChildren(el('p', { textContent: gist }), btn('Try again', fill)); return; }

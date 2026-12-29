@@ -103,7 +103,8 @@
   /* ---------- the panel ---------- */
   const opts = (kids, value, onchange, label) => { const s = el('select', { className: 'fs-pick', ariaLabel: label, onchange: () => onchange(s.value) }, ...kids); s.value = value; return s; };
   const opt = ([value, textContent]) => el('option', { value, textContent });
-  async function start(lake) { wipe(); const my = ++turnNo, body = el('p', { textContent: 'Getting the lake’s depth map…' }); setPick(); open(el('h2', { textContent: 'Where to fish' }), el('p', { className: 'mute', textContent: lake.name }), body);
+  const head = lake => App.lakeHead(lake, 'spots');
+  async function start(lake) { wipe(); const my = ++turnNo, body = el('p', { textContent: 'Getting the lake’s depth map…' }); setPick(); open(...head(lake), body);
     const alive = () => my === turnNo && body.isConnected && !$('sheet').hidden;
     let d, info; try { [d, info] = await Promise.all([depths(lake.dow), lake.surveys().catch(() => null)]); }
     catch { if (alive()) body.replaceWith(el('p', { textContent: navigator.onLine ? 'Couldn’t reach the DNR’s depth maps.' : 'This lake’s depth map isn’t saved on this phone yet. Open this once with signal.' }), btn('Try again', () => start(lake))); return; }
@@ -127,8 +128,8 @@
     const f = FISH[now.fish], { spots, range, shifted } = now.found, lure = window.Lures?.has(now.fish) ? Lures.view(now.fish, { ice: !!W.ice, date: midDate(now.when) }) : null, w = now.windUsed;
     const view = () => { const b = map.getBounds(); now.box = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]; list(true); };
     const row = (s, i) => el('button', { className: 'sp-row', onclick: () => showSpot(i) }, el('b', { textContent: i + 1 }), el('span', {}, title(s), el('small', { textContent: why(s) })));
-    show(() => [el('h2', { textContent: `${f.name} spots` }), el('p', { className: 'mute', textContent: `${lake.name}, ${W.label.toLowerCase()}` }), ...(spots.length ? spots.slice(0, 3).map(row) : [el('p', { textContent: 'Nothing stands out for this fish here.' })])],
-      el('h2', { textContent: 'Where to fish' }), el('p', { className: 'mute', textContent: lake.name }), mode, el('div', { className: 'sp-pick' }, fish, when),
+    show(() => [...head(lake), el('p', { className: 'mute', textContent: `${f.name}, ${W.label.toLowerCase()}` }), ...(spots.length ? spots.slice(0, 3).map(row) : [el('p', { textContent: 'Nothing stands out for this fish here.' })])],
+      ...head(lake), mode, el('div', { className: 'sp-pick' }, fish, when),
       W.ice && iceNote(),
       spots.length ? el('p', { textContent: shifted ? `This lake is shallower than ${f.name.toLowerCase()} usually like at this time, so these are around its deepest water.` : `Good places to start, mostly ${Math.round(range[1])} to ${ft(range[2])} deep. Tap a number to see it.` }) : el('p', { textContent: 'Nothing stands out for this fish ' + (now.box ? 'in this part of the lake.' : 'here.') }),
       ...spots.map(row),
@@ -139,7 +140,7 @@
       el('p', { className: 'mute' }, 'Seasons and limits differ by fish and lake. ', el('a', { href: 'https://www.dnr.state.mn.us/regulations/fishing/index.html', target: '_blank', rel: 'noopener', textContent: 'DNR fishing rules' })));
     if (redo) frame(spots.map(s => s.at)); }
 
-  App.action('lake', lake => btn('Where to fish', () => start(lake), 'go'));
+  App.lakeTab({ id: 'spots', label: 'Where to fish', order: 20, run: lake => now?.found && now.lake.dow === lake.dow ? list() : start(lake) });
   App.tool({ id: 'bSpots', label: 'Fish spots', order: 36, icon: '<path d="M12 21s6-6.200 6-11a6 6 0 0 0-12 0c0 4.800 6 11 6 11z"/><path d="M8.500 10c1.800-2.200 4-2.200 5.500 0l1.500-1v2l-1.500-1c-1.500 2.200-3.700 2.200-5.500 0z"/>',
     run: () => { if (now?.found) return list(); const m = map.getCenter(), c = map.project(m), lake = App.lakeAt?.(c, [m.lng, m.lat]); if (lake) start(lake); else say('Zoom in and tap a lake, then tap Where to fish.', 7000); } });
 }

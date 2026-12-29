@@ -22,11 +22,13 @@ A feature is one file in `features/`, plus one line in `files.js`. You should no
 | `App.on('fix', fn)` | Each GPS position: `{at: [lng, lat], acc, mph, heading, t}`. `acc` is metres; `mph` and `heading` can be null. |
 | `App.on('hide', fn)`, `App.on('online', fn)` | The app went to the background; signal came back. |
 | `App.tap(order, fn)` | Map taps, lowest order first. `fn({at, point, box, event})` returns true if it used the tap. Built in: trails and roads 100, lakes 150, property 200, depth 300, land 400. Use 10 while a mode such as measuring is active, 50 for your own map items. |
-| `App.action(kind, fn)` | Adds a button to a details sheet. `kind` is `pin`, `parcel`, `line` (trail or road), `track`, `lake` (a button), `lakeinfo` (a section above the fish surveys, same item as `lake`) or `land` (a section on a state land sheet; the item is `{at, place}`). `fn(item)` returns an element or null. `item.at` is `[lng, lat]`; pins and tracks are the saved record itself (a track has `segs`, no `at`), the others have `feature`. |
+| `App.action(kind, fn)` | Adds a button to a details sheet. `kind` is `pin`, `parcel`, `line` (trail or road), `track`, `lake` (a button), `lakeinfo` (a section in the lake's Rules tab, same item as `lake`) or `land` (a section on a state land sheet; the item is `{at, place}`). `fn(item)` returns an element or null. `item.at` is `[lng, lat]`; pins and tracks are the saved record itself (a track has `segs`, no `at`), the others have `feature`. |
 | `App.saved(order, fn)` | Adds a section to Saved. `fn` returns an array of elements and can be async. Pins 100, tracks 200, backup 900. |
 | `App.backup(key, {get, set})` | Adds `key` to Export and Restore. `get()` returns the data, `set(data)` puts it back. A key missing from an old backup is skipped. |
 
 A `lake` item is `{at, dow, name, acres, county, surveys()}`; `dow` is the DNR lake number and `surveys()` gets its fish surveys.
+The lake panel has tabs. `App.lakeTab({id, label, order, run(lake)})` adds one (Fish 10, Where to fish 20, Rules 30); its panel should start
+with `...App.lakeHead(lake, id)` (name, any rules warning, tabs). Only the open tab is marked. Don't give other buttons near tabs the green `go` look.
 `App.lakeAt(point, at)` gives the same for a point on the screen.
 
 Helpers from `app.js`: `open(...elements)`, `shut()`, `el`, `btn`, `facts`, `say`, `get/put/del/all`
