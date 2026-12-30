@@ -24,7 +24,8 @@ window.CONFIG = {
   parcels: [
     { id: 'state', name: 'the state property file', bbox: [-97.3, 43.4, -89.4, 49.5],
       url: GDRS + 'us_mn_state_mngeo/plan_parcels_open/FeatureServer/0',
-      rev: 2,   // raise when fields or map() change, so phones replace what they saved with the old ones
+      where: "co_name IS NULL OR co_name<>'Cass'",   // Cass comes from the county itself, below
+      rev: 3,   // raise when where, fields or map() change, so phones replace what they saved with the old ones
       fields: 'objectid,county_pin,co_name,owner_name,owner_more,tax_name,tax_add_l1,tax_add_l2,tax_add_l3,anumber,st_pre_dir,st_name,st_pos_typ,st_pos_dir,own_add_l1,own_add_l2,own_add_l3,acres_poly,acres_deed,emv_land,emv_bldg,emv_total,tax_year,sale_date,sale_value,useclass1,abb_legal,section,township,range',
       map: p => ({ id: 's' + p.objectid, pin: p.county_pin, county: p.co_name, ...(has(p.owner_name) ? { owner: p.owner_name, owner2: p.owner_more, mail: [p.own_add_l1, p.own_add_l2, p.own_add_l3] }
           // Some counties leave the owner blank and only list who gets the tax bill.
@@ -39,6 +40,16 @@ window.CONFIG = {
         addr: [p.PAADRLN1, p.PACITY], mail: [p.PIADRLN1, p.PIADRLN2, [p.PICITY, p.PISTATE, p.PIZIPCD6].filter(Boolean).join(' ')],
         acres: p.PYACRES || p.hubbgis_GIS_Parcels_Acres, land: p.AVEVLA, bldg: p.AVEVBL, total: p.EMVTOT, year: p.PYPYEAR,
         saleDate: p.SALE_DATE, sale: p.SALE_PRICE, use: p.PGDSC || p.Class1, legal: p.LGDSC, str: [p.PLSECTN, p.PLTWNSHP, p.PLRANGE] }) },
+    // Straight from the county's tax records, because the state's copy lags behind on owner names.
+    // If the county's server can't be reached, the state's copy of Cass is used until the next day.
+    { id: 'cass', name: 'Cass County', bbox: [-94.81, 46.26, -93.69, 47.61], backup: { from: 'state', where: "co_name='Cass'" },
+      url: 'https://cassweb.casscountymn.gov/arcgis/rest/services/Surveyor_BaseMap/MapServer/10',
+      fields: 'OBJECTID,APPRCL,OWNAME,OWADR1,OWADR2,OWADR3,OWADR4,OWZIP5,PHYSADDR,PHYSCITY,APSECT,APTOWN,APRANG,LEGAL,APDEED,TPCLS1,TPYEAR,TPLAND,TPBLDG,ESTTOTVAL,SHAPE.STArea()',
+      // The county renumbers OBJECTID when it reloads its records, so parcels are told apart by number and size.
+      map: p => ({ id: 'c' + (p.APPRCL || '') + '/' + Math.round(p['SHAPE.STArea()'] || 0), pin: p.APPRCL, county: 'Cass', owner: p.OWNAME,
+        addr: [p.PHYSADDR, p.PHYSCITY], mail: [p.OWADR1, p.OWADR2, p.OWADR3, p.OWADR4],
+        acres: p.APDEED, land: p.TPLAND, bldg: p.TPBLDG, total: p.ESTTOTVAL, year: p.TPYEAR,
+        use: p.TPCLS1, legal: p.LEGAL, str: [p.APSECT, p.APTOWN, p.APRANG] }) },
     { id: 'beltrami', name: 'Beltrami County', bbox: [-95.65, 47.38, -94.38, 48.6],
       url: 'https://arcgis.co.beltrami.mn.us/arcgis/rest/services/BeltramiData/BeltramiOpenData/MapServer/2',
       fields: 'OBJECTID,PIN,OWNERNAME1,OWNERNAME2,OWNER1_ADD,OWNER1_ADD3,OWNER_CITY,OWNER_ST,OWNER_ZIP,LEGAL_DESC,PROP_ADD1,PROP_CITY,ACRES_DEED,ACRES_POLY,TOWNSHIP,RANGE,SECTION,USE1_DESC,PARCEL_YR,EMV_LAND,EMV_BLDG,EMV_TTL,SALE_DATE,SALE_VALUE',

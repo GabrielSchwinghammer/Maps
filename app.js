@@ -80,13 +80,19 @@ const GROUPS = {
   depth: { srcs: CONFIG.depth, z: 12, min: 11 },
 };
 const mem = new Map(), pending = new Map(), failed = new Map();
+const down = new Map();   // sources that just failed, so the rest of the screen goes straight to their backup
+async function fetchCell(src, c, haveOld) { const box = cellBox(c), get = async s => (await download(s, box)).filter(x => x.geometry).map(x => ({ type: 'Feature', geometry: x.geometry, properties: s.map(x.properties) }));
+  const spare = src.backup && { ...CONFIG.parcels.find(s => s.id === src.backup.from), where: src.backup.where };
+  try { if (spare && down.get(src.id) > Date.now()) throw new Error(src.name + ' is not answering'); return { f: await get(src) }; }
+  catch (e) { if (!spare || haveOld || !navigator.onLine) throw e; if (!(down.get(src.id) > Date.now())) down.set(src.id, Date.now() + 300000); return { f: await get(spare), late: true }; } }
 async function cell(src, c, force) { const key = src.id + '/' + c.join('/');
   if (!force && mem.has(key)) return mem.get(key); if (pending.has(key)) return pending.get(key);
   if (!force && failed.get(key) > Date.now()) return null;
   const job = (async () => { const old = await get('cells', key).catch(() => null);
     if (old && (!navigator.onLine || (Date.now() - old.t < CONFIG.refreshDays * DAY && old.rev === src.rev))) { mem.set(key, old.f); return old.f; }
-    try { const f = (await download(src, cellBox(c))).filter(x => x.geometry).map(x => ({ type: 'Feature', geometry: x.geometry, properties: src.map(x.properties) }));
-      mem.set(key, f); failed.delete(key); await put('cells', key, { t: Date.now(), rev: src.rev, f }).catch(() => say('Phone storage is full. New map data is not being saved.')); return f;
+    try { const { f, late } = await fetchCell(src, c, old && old.rev === src.rev);
+      // Backup data is kept, but asked for again after a day.
+      mem.set(key, f); failed.delete(key); await put('cells', key, { t: Date.now() - (late ? (CONFIG.refreshDays - 1) * DAY : 0), rev: src.rev, f }).catch(() => say('Phone storage is full. New map data is not being saved.')); return f;
     } catch (e) { if (old) { mem.set(key, old.f); return old.f; } failed.set(key, Date.now() + 30000); throw e; } })().finally(() => pending.delete(key));
   pending.set(key, job); return job; }
 
